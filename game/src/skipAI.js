@@ -90,6 +90,18 @@ export function chooseSkipShot(matchState, seed = 1) {
     pushCand('draw', TEE_X, offset * 0.75, 3.62, turn, 0.65);
     pushCand('draw', TEE_X, offset * 1.45, 3.64, turn, 0.20);
     pushCand('draw', TEE_X - 0.35, offset + (turn === 1 ? -0.22 : 0.22), 3.48, turn, 0.30);
+    if (stonesLeftAfter <= 6 && matchState.ice.brushTrails.length > 0) {
+      candidates.push({
+        intent: 'draw',
+        aimX: TEE_X,
+        aimY: clamp(offset * 1.65, -1.75, 1.75),
+        speed: 3.16,
+        turn,
+        sweepPlan: 0.9,
+        sweepMode: { mode: 'untilX', releaseX: 5.2, intensity: 0.92, carve: 0 },
+        sweepEndX: 5.2,
+      });
+    }
   }
 
   // 2. Strategic Guards (especially early without hammer, or corner guards with hammer)
@@ -138,7 +150,7 @@ export function chooseSkipShot(matchState, seed = 1) {
       matchState.ice,
       { aimX: c.aimX, aimY: c.aimY, speed: c.speed, turn: c.turn, team: aiTeam },
       matchState.modifiersForTeam(aiTeam),
-      c.sweepPlan >= 0.5,
+      c.sweepMode || (c.sweepPlan >= 0.5),
     );
 
     // Reject illegal FGZ knockouts
@@ -179,5 +191,6 @@ export function chooseSkipShot(matchState, seed = 1) {
     speed: clamp(chosen.speed + r2 * style.speedJitter, 2.95, 6.00),
     turn: chosen.turn,
     sweepIntensity: clamp(chosen.sweepPlan * style.sweepPrecision, 0, 0.95),
+    sweepEndX: chosen.sweepEndX ?? (TEE_X - 0.25),
   };
 }

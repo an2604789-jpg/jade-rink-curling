@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// 120 Hz sub-stepped granite curling physics: Scratch-Guide late curl, active sweep melting,
-// granite collisions with spin transfer, and exact dual-trajectory prediction.
+// 120 Hz fixed-step curling physics, shared sweep ramp, collision spin transfer,
+// side-effect-free planned-release prediction, and live sliding release projection.
 
 import {
   PHYSICS_HZ,
@@ -16,30 +16,15 @@ import {
   clamp,
 } from './constants.js';
 
-export const BASE_DECEL = 0.72; // m/s^2 on normal pebbled frost (3.58 m/s draws ~8.8 m to Button)
-export const BASE_CURL = 0.265; // m/s^2 lateral acceleration at peak late-break regime
+export const BASE_DECEL = 0.72;
+export const BASE_CURL = 0.265;
 
-export function createStone(id, team, x, y, vx = 0, vy = 0, spin = 1.0) {
-  return {
-    id,
-    team,
-    x,
-    y,
-    vx,
-    vy,
-    angle: 0,      // handle orientation (radians)
-    omega: spin * 2.4, // angular velocity rad/s (+CW, -CCW)
-    turn: spin >= 0 ? 1 : -1,
-    active: true,
-    inPlay: true,
-    crossedHog: x >= HOG_LINE_X + STONE_R,
-    wasSwept: false,
-    sweptMeters: 0,
-  };
+export function stepSweepIntensity(current, wantSweep, targetIntensity = 0.95) {
+  if (!wantSweep) return 0;
+  return Math.min(targetIntensity, current + PHYSICS_DT * 12);
 }
 
-// Step a full set of curling stones by one fixed sub-step (dt = 1/120 s)
-export function stepPhysicsFrame(stones, ice, activeId, sweepState, modifiers, events) {
+export function stepPhysicsFrame(stones, ice, activeId, sweepState, modifiers, events, shotNum = 0) {
   const dt = PHYSICS_DT;
   const bandFriction = modifiers?.frictionMul ?? 1.0;
   const bandCurl = modifiers?.curlMul ?? 1.0;
@@ -48,7 +33,6 @@ export function stepPhysicsFrame(stones, ice, activeId, sweepState, modifiers, e
   for (let i = 0; i < stones.length; i++) {
     const s = stones[i];
     if (!s.inPlay) continue;
-
     const speed = Math.hypot(s.vx, s.vy);
     if (speed < STOP_SPEED) {
       s.vx = 0;
@@ -61,11 +45,11 @@ export function stepPhysicsFrame(stones, ice, activeId, sweepState, modifiers, e
     anyMoving = true;
     const isShooter = s.id === activeId;
     const sweeping = isShooter && sweepState?.active && s.x >= RELEASE_X + 0.2;
-    const sweepPower = sweeping ? clamp(sweepState.intensity ?? 1.0, 0, 1) : 0;
+    const sweepPower = sweeping ? clamp(sweepState.intensity ?? 1.0, 0, 1.15) : 0;
     const carveBias = sweeping ? clamp(sweepState.carve ?? 0, -1, 1) : 0;
 
     if (sweeping) {
-      ice.applySweep(s.x, s.y, s.vx, s.vy, sweepPower, carveBias, s.team);
+      ice.applySweep(s.x, s.y, s.vx, s.vy, sweepPower, carveBias, s.team, shotNum);
       s.wasSwept = true;
       s.sweptMeters += speed * dt;
     }
@@ -73,49 +57,34 @@ export function stepPhysicsFrame(stones, ice, activeId, sweepState, modifiers, e
     const sample = ice.sample(s.x, s.y);
     const dirX = s.vx / speed;
     const dirY = s.vy / speed;
-    // Perpendicular vector pointing right of travel (CW curls right in screen Y-down coordinates)
     const rightX = -dirY;
     const rightY = dirX;
 
-    // Velocity-dependent granite drag (slightly higher at very low speed for crisp settling)
     const lowSpeedGrip = 1 + 0.24 / (speed + 0.55);
     const activeSweepBonus = sweeping ? (1 - 0.14 * sweepPower) : 1.0;
     const decel = BASE_DECEL * sample.frictionMul * bandFriction * activeSweepBonus * lowSpeedGrip;
 
-    // Scratch-Guide late-breaking curl: strongest as stone decelerates into the house
     const spinSign = Math.abs(s.omega) > 0.08 ? Math.sign(s.omega) : 0;
     const lateBreak = clamp(1.35 - speed * 0.19, 0.35, 1.32);
     const spinFactor = clamp(Math.abs(s.omega) / 2.2, 0.25, 1.25);
     const activeSweepStraight = sweeping ? (1 - 0.26 * sweepPower) : 1.0;
     let curlAcc = spinSign * BASE_CURL * sample.curlMul * bandCurl * lateBreak * spinFactor * activeSweepStraight;
-
-    // Directional carve bias while sweeping lets skilled players nudge the line subtly
     if (sweeping && Math.abs(carveBias) > 0.05) {
       curlAcc += carveBias * 0.085 * sweepPower;
     }
-
-    // Subtle ice-maker crown + kintsugi crack lateral deflection
     const lateralAcc = curlAcc + sample.crown * 0.075 + sample.crackDeflect * 0.24;
 
     const newSpeed = Math.max(0, speed - decel * dt);
-    const vxNext = dirX * newSpeed + rightX * lateralAcc * dt;
-    const vyNext = dirY * newSpeed + rightY * lateralAcc * dt;
-
-    s.vx = vxNext;
-    s.vy = vyNext;
+    s.vx = dirX * newSpeed + rightX * lateralAcc * dt;
+    s.vy = dirY * newSpeed + rightY * lateralAcc * dt;
     s.x += s.vx * dt;
     s.y += s.vy * dt;
 
-    // Spin decays gently so granite handle keeps turning visibly until rest
     const omegaDecay = 0.22 * (0.7 + sample.frost * 0.5);
     s.omega *= Math.max(0, 1 - omegaDecay * dt);
     s.angle += s.omega * dt;
 
-    if (s.x >= HOG_LINE_X + STONE_R) {
-      s.crossedHog = true;
-    }
-
-    // Sideboard and Back Line out-of-bounds checks
+    if (s.x >= HOG_LINE_X + STONE_R) s.crossedHog = true;
     if (Math.abs(s.y) + STONE_R >= SHEET_HALF_W - 0.02) {
       s.inPlay = false;
       s.vx = 0;
@@ -129,7 +98,6 @@ export function stepPhysicsFrame(stones, ice, activeId, sweepState, modifiers, e
     }
   }
 
-  // Pairwise elastic granite collisions with gear-effect spin transfer
   const minDist = STONE_R * 2;
   for (let i = 0; i < stones.length; i++) {
     const a = stones[i];
@@ -162,7 +130,6 @@ export function stepPhysicsFrame(stones, ice, activeId, sweepState, modifiers, e
       b.vx += jImpulse * nx;
       b.vy += jImpulse * ny;
 
-      // Tangential gear effect: glancing hits transfer subtle spin & roll angle
       const tx = -ny;
       const ty = nx;
       const vt = rvx * tx + rvy * ty;
@@ -182,35 +149,14 @@ export function stepPhysicsFrame(stones, ice, activeId, sweepState, modifiers, e
       if (fractured) {
         ice.addImpactCrack(hitX, hitY, clamp((impactSpeed - 1.8) / 2.6, 0.45, 1.4), a.id * 17 + b.id * 31);
       }
-      events?.push({
-        type: 'collision',
-        aId: a.id,
-        bId: b.id,
-        x: hitX,
-        y: hitY,
-        impactSpeed,
-        fractured,
-      });
+      events?.push({ type: 'collision', aId: a.id, bId: b.id, x: hitX, y: hitY, impactSpeed, fractured });
       anyMoving = true;
     }
   }
-
   return anyMoving;
 }
 
-// Compute initial velocity vector from Skip's broom target (aimX, aimY) and selected weight speed
-export function buildDeliveryVelocity(aimX, aimY, speed) {
-  const dx = Math.max(1.2, aimX - RELEASE_X);
-  const dy = aimY;
-  const len = Math.hypot(dx, dy);
-  return {
-    vx: (dx / len) * speed,
-    vy: (dy / len) * speed,
-  };
-}
-
-// Exact forward simulation using the identical physics kernel for live natural vs full-sweep ghost lines
-export function predictShotTrajectory(existingStones, ice, shotSpec, modifiers, simulateFullSweep = false) {
+export function predictShotTrajectory(existingStones, ice, shotSpec, modifiers, sweepPlan = false) {
   const simIce = ice.cloneForSim();
   const simStones = existingStones
     .filter((s) => s.inPlay)
@@ -220,17 +166,39 @@ export function predictShotTrajectory(existingStones, ice, shotSpec, modifiers, 
   const shooter = createStone(999, shotSpec.team, RELEASE_X, 0, vel.vx, vel.vy, shotSpec.turn);
   simStones.push(shooter);
 
+  const plan = typeof sweepPlan === 'object' && sweepPlan !== null
+    ? sweepPlan
+    : { mode: sweepPlan ? 'full' : 'none', intensity: 0.95, carve: 0 };
+  const targetInt = plan.intensity ?? 0.95;
+  const carve = plan.carve ?? 0;
+  const startX = plan.startX ?? (RELEASE_X + 0.2);
+
   const path = [{ x: shooter.x, y: shooter.y }];
   const events = [];
   let firstHit = null;
+  let releasePoint = null;
+  let swInt = 0;
+  let wasSweeping = false;
   const maxSteps = PHYSICS_HZ * 11;
 
   for (let step = 0; step < maxSteps; step++) {
+    let wantSweep = false;
+    if (shooter.inPlay && shooter.x >= startX) {
+      if (plan.mode === 'full') wantSweep = true;
+      else if (plan.mode === 'untilX') wantSweep = shooter.x < (plan.releaseX ?? 6.8);
+      else if (plan.mode === 'untilTicks') wantSweep = step < (plan.releaseTicks ?? 0);
+    }
+    if (wasSweeping && !wantSweep && !releasePoint) {
+      releasePoint = { x: shooter.x, y: shooter.y };
+    }
+    wasSweeping = wantSweep;
+    swInt = stepSweepIntensity(swInt, wantSweep, targetInt);
+
     const moving = stepPhysicsFrame(
       simStones,
       simIce,
       shooter.id,
-      simulateFullSweep ? { active: true, intensity: 0.95, carve: 0 } : { active: false, intensity: 0, carve: 0 },
+      { active: wantSweep, intensity: swInt, carve },
       modifiers,
       events,
     );
@@ -238,19 +206,71 @@ export function predictShotTrajectory(existingStones, ice, shotSpec, modifiers, 
       const hit = events.find((e) => e.type === 'collision');
       if (hit) firstHit = { x: hit.x, y: hit.y, impactSpeed: hit.impactSpeed };
     }
-    if (step % 6 === 0 && shooter.inPlay) {
-      path.push({ x: shooter.x, y: shooter.y });
-    }
+    if (step % 6 === 0 && shooter.inPlay) path.push({ x: shooter.x, y: shooter.y });
     if (!moving) break;
   }
 
-  if (shooter.inPlay) {
-    path.push({ x: shooter.x, y: shooter.y });
+  if (shooter.inPlay) path.push({ x: shooter.x, y: shooter.y });
+  return { path, finalStone: shooter, finalStones: simStones, firstHit, releasePoint };
+}
+
+export function predictLiveRelease(existingStones, ice, activeId, modifiers) {
+  const simIce = ice.cloneForSim();
+  const simStones = existingStones.filter((s) => s.inPlay).map((s) => ({ ...s }));
+  const shooter = simStones.find((s) => s.id === activeId);
+  if (!shooter || Math.hypot(shooter.vx, shooter.vy) < STOP_SPEED) return null;
+
+  const path = [{ x: shooter.x, y: shooter.y }];
+  const events = [];
+  let firstHit = null;
+  const maxSteps = PHYSICS_HZ * 8;
+  for (let step = 0; step < maxSteps; step++) {
+    const moving = stepPhysicsFrame(
+      simStones,
+      simIce,
+      activeId,
+      { active: false, intensity: 0, carve: 0 },
+      modifiers,
+      events,
+    );
+    if (!firstHit) {
+      const hit = events.find((e) => e.type === 'collision');
+      if (hit) firstHit = { x: hit.x, y: hit.y, impactSpeed: hit.impactSpeed };
+    }
+    if (step % 6 === 0 && shooter.inPlay) path.push({ x: shooter.x, y: shooter.y });
+    if (!moving) break;
   }
+  if (shooter.inPlay) path.push({ x: shooter.x, y: shooter.y });
   return {
     path,
-    finalStone: shooter,
-    finalStones: simStones,
+    stopPos: { x: shooter.x, y: shooter.y },
+    inPlay: shooter.inPlay,
     firstHit,
   };
+}
+
+export function createStone(id, team, x, y, vx = 0, vy = 0, spin = 1.0) {
+  return {
+    id,
+    team,
+    x,
+    y,
+    vx,
+    vy,
+    angle: 0,
+    omega: spin * 2.4,
+    turn: spin >= 0 ? 1 : -1,
+    active: true,
+    inPlay: true,
+    crossedHog: x >= HOG_LINE_X + STONE_R,
+    wasSwept: false,
+    sweptMeters: 0,
+  };
+}
+
+export function buildDeliveryVelocity(aimX, aimY, speed) {
+  const dx = Math.max(1.2, aimX - RELEASE_X);
+  const dy = aimY;
+  const len = Math.hypot(dx, dy);
+  return { vx: (dx / len) * speed, vy: (dy / len) * speed };
 }

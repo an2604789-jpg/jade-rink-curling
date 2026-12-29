@@ -1,6 +1,6 @@
 [
   { "name": "1-cover-sweep.jpg", "query": "?shot=cover&seed=42" },
-  { "name": "2-tactics-aim.jpg", "query": "?shot=aim&seed=42" },
-  { "name": "3-fracture-takeout.jpg", "query": "?shot=impact&seed=42" },
-  { "name": "4-measure-brazier.jpg", "query": "?shot=measure&seed=42" }
+  { "name": "2-double-takeout.jpg", "query": "?shot=impact&seed=42" },
+  { "name": "3-read-track.jpg", "query": "?shot=aim&seed=42" },
+  { "name": "4-caliper-winner.jpg", "query": "?shot=measure&seed=42" }
 ]

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
-// Club Hanging-Card Scoreboard, delivery & sweep HUD, on-ice call banners,
-// Brazier story-choice card, and Story/Scenario/Free-Match mode selector.
+// Compact scoreboard, frozen delivery telemetry, measure strip, Brazier card & mode menu.
 
 import { TEAM, WEIGHT_PRESETS, FGZ_ROCK_LIMIT, STONES_PER_TEAM, clamp } from './constants.js';
 import { CAMPAIGN_CHAPTERS, RIVAL_SKIPS, getTeamDisplayName } from './campaign.js';
 import { TACTICAL_SCENARIOS } from './scenarios.js';
 import { evaluateHouseStandings } from './rules.js';
+import { inferShotIntent } from './matchState.js';
+
+const $ = (id) => document.getElementById(id);
 
 export class HudController {
   constructor(state, audio) {
@@ -13,399 +15,215 @@ export class HudController {
     this.audio = audio;
     this.activeTab = 'campaign';
     this.pickedChoiceId = null;
-    this._bindDom();
-    this._wireButtons();
+    this._wire();
   }
 
-  _bindDom() {
-    const q = (id) => document.getElementById(id);
-    this.el = {
-      badgeRed: q('badge-cinnabar'),
-      badgeGold: q('badge-gold'),
-      portraitGold: q('portrait-gold'),
-      nameRed: q('name-cinnabar'),
-      nameGold: q('name-gold'),
-      hammerRed: q('hammer-cinnabar'),
-      hammerGold: q('hammer-gold'),
-      stonesRed: q('stones-cinnabar'),
-      stonesGold: q('stones-gold'),
-      context: q('match-context'),
-      endPill: q('end-pill'),
-      fgzPill: q('fgz-pill'),
-      gridHead: q('grid-head'),
-      rowRed: q('row-cinnabar'),
-      rowGold: q('row-gold'),
-      btnMenu: q('btn-menu'),
-      btnZoom: q('btn-zoom'),
-      btnIceView: q('btn-ice-view'),
-      btnAudio: q('btn-audio'),
-      skipCall: q('skip-call-banner'),
-      callSpeaker: q('skip-call-speaker'),
-      callText: q('skip-call-text'),
-      ruleToast: q('rule-toast'),
-      brazierCard: q('brazier-card'),
-      brazierPortrait: q('brazier-portrait'),
-      brazierKicker: q('brazier-kicker'),
-      brazierTitle: q('brazier-title'),
-      brazierQuote: q('brazier-quote'),
-      brazierMeasure: q('brazier-measure'),
-      brazierChoices: q('brazier-choices'),
-      btnBrazierNext: q('btn-brazier-next'),
-      modeOverlay: q('mode-overlay'),
-      modeBody: q('mode-body'),
-      btnCloseMenu: q('btn-close-menu'),
-      btnCw: q('btn-turn-cw'),
-      btnCcw: q('btn-turn-ccw'),
-      weightReadout: q('weight-readout'),
-      weightSlider: q('weight-slider'),
-      weightPresets: q('weight-presets'),
-      btnDeliver: q('btn-deliver'),
-      sweepLabel: q('sweep-label'),
-      sweepVal: q('sweep-value'),
-      sweepFill: q('sweep-fill'),
-      teleIce: q('tele-ice'),
-      teleShot: q('tele-shot'),
-    };
-  }
-
-  _wireButtons() {
-    this.el.btnMenu.addEventListener('click', () => this.openMenu());
-    this.el.btnCloseMenu.addEventListener('click', () => this.closeMenu());
-    this.el.btnZoom.addEventListener('click', () => {
-      this.state.showMagnifier = !this.state.showMagnifier;
-      this.sync();
+  _wire() {
+    $('btn-menu').onclick = () => this.openMenu();
+    $('btn-close-menu').onclick = () => this.closeMenu();
+    $('btn-cam').onclick = () => { this.state.cycleCameraMode(); this.sync(); };
+    $('btn-ice-view').onclick = () => { this.state.showIceReader = !this.state.showIceReader; this.sync(); };
+    $('btn-audio').onclick = () => { this.audio.unlock(); this.audio.setEnabled(!this.audio.enabled); this.sync(); };
+    $('btn-turn-cw').onclick = () => { this.audio.unlock(); this.state.setTurn(1); this.sync(); };
+    $('btn-turn-ccw').onclick = () => { this.audio.unlock(); this.state.setTurn(-1); this.sync(); };
+    $('weight-slider').oninput = (e) => { this.state.setWeightSpeed(Number(e.target.value)); this.sync(); };
+    $('weight-presets').querySelectorAll('.wt-btn').forEach((b) => {
+      b.onclick = () => { this.audio.unlock(); this.state.setWeightPreset(b.dataset.weight); this.sync(); };
     });
-    this.el.btnIceView.addEventListener('click', () => {
-      this.state.showIceReader = !this.state.showIceReader;
-      this.sync();
-    });
-    this.el.btnAudio.addEventListener('click', () => {
-      this.audio.unlock();
-      this.audio.setEnabled(!this.audio.enabled);
-      this.sync();
-    });
-
-    this.el.btnCw.addEventListener('click', () => { this.audio.unlock(); this.state.setTurn(1); this.sync(); });
-    this.el.btnCcw.addEventListener('click', () => { this.audio.unlock(); this.state.setTurn(-1); this.sync(); });
-    this.el.weightSlider.addEventListener('input', (e) => {
-      this.state.setWeightSpeed(Number(e.target.value));
-      this.sync();
-    });
-    this.el.weightPresets.querySelectorAll('.wt-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.audio.unlock();
-        this.state.setWeightPreset(btn.dataset.weight);
-        this.sync();
-      });
-    });
-    this.el.btnDeliver.addEventListener('click', () => {
-      this.audio.unlock();
-      this.state.deliverCurrentShot();
-      this.sync();
-    });
-    this.el.btnBrazierNext.addEventListener('click', () => {
-      this.audio.unlock();
-      if (this.pickedChoiceId) {
-        this.state.applyBrazierChoice(this.pickedChoiceId);
-        this.pickedChoiceId = null;
-      }
-      this.state.proceedAfterEnd();
-      this.sync();
-    });
-
+    $('btn-deliver').onclick = () => { this.audio.unlock(); this.state.deliverCurrentShot(); this.sync(); };
+    $('btn-brazier-next').onclick = () => this.confirmContinue();
+    $('btn-measure-next').onclick = () => this.confirmContinue();
+    $('btn-brazier-toggle').onclick = () => { this.state.brazierOpen = !this.state.brazierOpen; this.sync(); };
+    $('btn-retry-16').onclick = () => { this.audio.unlock(); this.state.retryStone16Checkpoint(); this.sync(); };
     document.querySelectorAll('.tab-btn').forEach((tab) => {
-      tab.addEventListener('click', () => {
+      tab.onclick = () => {
         document.querySelectorAll('.tab-btn').forEach((t) => t.classList.remove('active'));
         tab.classList.add('active');
         this.activeTab = tab.dataset.tab;
-        this._renderMenuBody();
-      });
+        this._renderMenu();
+      };
     });
   }
 
-  openMenu() {
-    this._renderMenuBody();
-    this.el.modeOverlay.classList.remove('hidden');
+  confirmContinue() {
+    this.audio.unlock();
+    const st = this.state;
+    if (st.phase !== 'end_measure' && st.phase !== 'match_over') return;
+    if (st.phase === 'match_over' && st.mode === 'campaign' && this.pickedChoiceId) {
+      const ch = CAMPAIGN_CHAPTERS[st.chapterIndex];
+      if (ch?.brazierChoices?.length > 0 && st.totalScore(TEAM.CINNABAR) > st.totalScore(TEAM.GOLD)) st.applyBrazierChoice(this.pickedChoiceId);
+      this.pickedChoiceId = null;
+    }
+    st.proceedAfterEnd();
+    this.sync();
   }
 
-  closeMenu() {
-    this.el.modeOverlay.classList.add('hidden');
-  }
+  openMenu() { this._renderMenu(); $('mode-overlay').classList.remove('hidden'); }
+  closeMenu() { $('mode-overlay').classList.add('hidden'); }
 
-  _renderMenuBody() {
-    const body = this.el.modeBody;
+  _renderMenu() {
+    const body = $('mode-body');
     body.innerHTML = '';
     const grid = document.createElement('div');
     grid.className = 'card-list';
-
+    const addCard = (img, title, desc, fn) => {
+      const card = document.createElement('button');
+      card.type = 'button'; card.className = 'select-card';
+      card.innerHTML = `<img src="${img}" alt="" /><div><h3>${title}</h3><p>${desc}</p></div>`;
+      card.onclick = () => { this.audio.unlock(); fn(); this.closeMenu(); this.sync(); };
+      grid.appendChild(card);
+    };
     if (this.activeTab === 'campaign') {
-      for (const ch of CAMPAIGN_CHAPTERS) {
-        const rival = RIVAL_SKIPS[ch.rivalId];
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'select-card';
-        card.innerHTML = `
-          <img src="${rival.portrait}" alt="${rival.name}" />
-          <div>
-            <h3>${ch.code} · ${ch.title} (${ch.ends} Ends)</h3>
-            <p><strong>vs. ${rival.name}</strong> — ${rival.style}<br/>${ch.storyIntro}</p>
-          </div>`;
-        card.addEventListener('click', () => {
-          this.audio.unlock();
-          this.state.startCampaignChapter(ch.index, ch.index === 0);
-          this.closeMenu();
-          this.sync();
-        });
-        grid.appendChild(card);
-      }
+      for (const ch of CAMPAIGN_CHAPTERS) addCard(RIVAL_SKIPS[ch.rivalId].portrait, `${ch.code} · ${ch.title} (${ch.ends}E)`, `vs. ${RIVAL_SKIPS[ch.rivalId].name} — ${ch.storyIntro}`, () => this.state.startCampaignChapter(ch.index, ch.index === 0));
     } else if (this.activeTab === 'scenarios') {
-      for (const sc of TACTICAL_SCENARIOS) {
-        const rival = RIVAL_SKIPS[sc.rivalId];
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'select-card';
-        card.innerHTML = `
-          <img src="${rival.portrait}" alt="${rival.name}" />
-          <div>
-            <h3>${sc.title} · [${sc.tag}]</h3>
-            <p>${sc.desc}</p>
-          </div>`;
-        card.addEventListener('click', () => {
-          this.audio.unlock();
-          this.state.startScenario(sc.id);
-          this.closeMenu();
-          this.sync();
-        });
-        grid.appendChild(card);
-      }
+      for (const sc of TACTICAL_SCENARIOS) addCard(RIVAL_SKIPS[sc.rivalId].portrait, `${sc.title} · [${sc.tag}]`, sc.desc, () => this.state.startScenario(sc.id));
     } else {
-      const quickOptions = [
-        { title: '4-End Club Match vs. Old Master Shen', desc: 'Guard-heavy classic courtyard curling', fn: () => this.state.startQuickMatch('shen', 4, false), img: RIVAL_SKIPS.shen.portrait },
-        { title: '4-End Drift Match vs. Lin Yao', desc: 'Fast swept seams & come-around freezes', fn: () => this.state.startQuickMatch('lin', 4, false), img: RIVAL_SKIPS.lin.portrait },
-        { title: '6-End Championship vs. Lady Su', desc: 'Grandmaster full 6-end strategic duel', fn: () => this.state.startQuickMatch('su', 6, false), img: RIVAL_SKIPS.su.portrait },
-        { title: '2-Player Pass & Play (4 Ends)', desc: 'Local Red vs. Gold alternating control on one keyboard/mouse', fn: () => this.state.startQuickMatch('su', 4, true), img: './assets/portrait_player.png' },
-      ];
-      for (const opt of quickOptions) {
-        const card = document.createElement('button');
-        card.type = 'button';
-        card.className = 'select-card';
-        card.innerHTML = `<img src="${opt.img}" alt="" /><div><h3>${opt.title}</h3><p>${opt.desc}</p></div>`;
-        card.addEventListener('click', () => {
-          this.audio.unlock();
-          opt.fn();
-          this.closeMenu();
-          this.sync();
-        });
-        grid.appendChild(card);
-      }
+      addCard(RIVAL_SKIPS.shen.portrait, '4E vs. Old Master Shen', 'Guard-heavy classic curling', () => this.state.startQuickMatch('shen', 4, false));
+      addCard(RIVAL_SKIPS.lin.portrait, '4E vs. Lin Yao', 'Swept seams & steals', () => this.state.startQuickMatch('lin', 4, false));
+      addCard(RIVAL_SKIPS.su.portrait, '6E vs. Lady Su', 'Grandmaster bonspiel', () => this.state.startQuickMatch('su', 6, false));
+      addCard('./assets/portrait_player.png', '2P Pass & Play (4E)', 'Local Red vs. Gold duel', () => this.state.startQuickMatch('su', 4, true));
     }
     body.appendChild(grid);
   }
 
-  _renderStonePips(container, team, remaining) {
-    let html = '';
-    for (let i = 0; i < STONES_PER_TEAM; i++) {
-      const cls = i < remaining ? team : 'spent';
-      html += `<span class="rack-pip ${cls}"></span>`;
-    }
-    container.innerHTML = html;
-  }
-
-  _closestWeightLabel(speed) {
-    let best = WEIGHT_PRESETS[0];
-    let minD = Infinity;
-    for (const w of WEIGHT_PRESETS) {
-      const d = Math.abs(w.speed - speed);
-      if (d < minD) { minD = d; best = w; }
-    }
-    return best;
+  _pips(el, team, rem, inPlay) {
+    let h = '';
+    for (let i = 0; i < STONES_PER_TEAM; i++) h += `<span class="rack-pip ${i < rem ? team : (inPlay && i === rem ? `${team} in-play` : 'spent')}"></span>`;
+    el.innerHTML = h;
   }
 
   sync() {
     const st = this.state;
-    this.el.nameRed.textContent = getTeamDisplayName(TEAM.CINNABAR, st);
-    this.el.nameGold.textContent = getTeamDisplayName(TEAM.GOLD, st);
-    if (st.rival?.portrait) this.el.portraitGold.src = st.rival.portrait;
+    const hide = !st.showHud;
+    $('scoreboard-bar').classList.toggle('hidden', hide);
+    $('control-dock').classList.toggle('hidden', hide || st.phase === 'end_measure' || st.phase === 'match_over');
+    $('name-cinnabar').textContent = getTeamDisplayName(TEAM.CINNABAR, st);
+    $('name-gold').textContent = getTeamDisplayName(TEAM.GOLD, st);
+    $('score-cinnabar').textContent = String(st.totalScore(TEAM.CINNABAR));
+    $('score-gold').textContent = String(st.totalScore(TEAM.GOLD));
+    if (st.rival?.portrait) $('portrait-gold').src = st.rival.portrait;
+    $('badge-cinnabar').classList.toggle('active-turn', st.currentTurn === TEAM.CINNABAR);
+    $('badge-gold').classList.toggle('active-turn', st.currentTurn === TEAM.GOLD);
+    $('hammer-cinnabar').classList.toggle('hidden', st.hammer !== TEAM.CINNABAR);
+    $('hammer-gold').classList.toggle('hidden', st.hammer !== TEAM.GOLD);
+    this._pips($('stones-cinnabar'), 'cinnabar', st.stonesRemaining(TEAM.CINNABAR), st.phase === 'sliding' && st.currentTurn === TEAM.CINNABAR);
+    this._pips($('stones-gold'), 'gold', st.stonesRemaining(TEAM.GOLD), st.phase === 'sliding' && st.currentTurn === TEAM.GOLD);
 
-    this.el.badgeRed.classList.toggle('active-turn', st.currentTurn === TEAM.CINNABAR);
-    this.el.badgeGold.classList.toggle('active-turn', st.currentTurn === TEAM.GOLD);
-    this.el.hammerRed.classList.toggle('hidden', st.hammer !== TEAM.CINNABAR);
-    this.el.hammerGold.classList.toggle('hidden', st.hammer !== TEAM.GOLD);
+    const ctxTxt = st.mode === 'campaign'
+      ? `${CAMPAIGN_CHAPTERS[st.chapterIndex].code} · ${CAMPAIGN_CHAPTERS[st.chapterIndex].title.toUpperCase()}`
+      : st.mode === 'scenario' ? (TACTICAL_SCENARIOS.find((x) => x.id === st.scenarioId)?.tag || 'SCENARIO') : (st.mode === 'pvp' ? '2P LOCAL' : 'MATCH');
+    $('match-context').textContent = ctxTxt;
+    const dEnd = st.phase === 'match_over' ? st.scores.cinnabar.length : st.currentEnd;
+    $('end-pill').textContent = dEnd > st.totalEnds ? `EE ${dEnd}` : `END ${Math.max(1, dEnd)}/${st.totalEnds}`;
+    const fgz = Math.max(0, FGZ_ROCK_LIMIT - st.stonesThrownInEnd);
+    const sTag = st.phase === 'end_measure' || st.phase === 'match_over' ? 'FINAL' : `S${Math.min(16, st.stonesThrownInEnd + (st.phase === 'sliding' ? 0 : 1))}`;
+    $('fgz-pill').textContent = fgz > 0 && st.phase !== 'match_over' ? `${sTag} · FGZ ${fgz}` : `${sTag} · OPEN`;
+    $('fgz-pill').classList.toggle('off', fgz === 0 || st.phase === 'match_over');
 
-    this._renderStonePips(this.el.stonesRed, 'cinnabar', st.stonesRemaining(TEAM.CINNABAR));
-    this._renderStonePips(this.el.stonesGold, 'gold', st.stonesRemaining(TEAM.GOLD));
-
-    // Context badge & End/FGZ pills
-    if (st.mode === 'campaign') {
-      const ch = CAMPAIGN_CHAPTERS[st.chapterIndex];
-      this.el.context.textContent = `${ch.code} · ${ch.title.toUpperCase()}`;
-    } else if (st.mode === 'scenario') {
-      const sc = TACTICAL_SCENARIOS.find((x) => x.id === st.scenarioId);
-      this.el.context.textContent = `TACTICAL · ${(sc?.tag || 'SCENARIO')}`;
-    } else {
-      this.el.context.textContent = st.mode === 'pvp' ? '2P LOCAL BONSPIEL' : 'COURTYARD MATCH';
-    }
-    this.el.endPill.textContent = `END ${st.currentEnd} / ${st.totalEnds}`;
-
-    const fgzLeft = Math.max(0, FGZ_ROCK_LIMIT - st.stonesThrownInEnd);
-    this.el.fgzPill.textContent = fgzLeft > 0 ? `FGZ · ${fgzLeft} LEFT` : 'FGZ OPEN';
-    this.el.fgzPill.classList.toggle('off', fgzLeft === 0);
-
-    // End-by-end Hanging-Card Score Grid
-    const cols = st.totalEnds;
-    let headHtml = '<th>TEAM</th>';
-    let redHtml = '<td class="row-label lbl-cinnabar">RED</td>';
-    let goldHtml = '<td class="row-label lbl-gold">GLD</td>';
+    const cols = Math.max(st.totalEnds, st.scores.cinnabar.length);
+    let hh = '<th></th>', rh = '<td class="lbl-cinnabar">R</td>', gh = '<td class="lbl-gold">G</td>';
     for (let e = 1; e <= cols; e++) {
-      headHtml += `<th>${e}</th>`;
-      const rVal = st.scores.cinnabar[e - 1];
-      const gVal = st.scores.gold[e - 1];
-      const cls = e === st.currentEnd ? ' class="active-end"' : '';
-      redHtml += `<td${cls}>${rVal !== undefined ? rVal : '-'}</td>`;
-      goldHtml += `<td${cls}>${gVal !== undefined ? gVal : '-'}</td>`;
+      hh += `<th>${e > st.totalEnds ? 'EE' : e}</th>`;
+      const cls = e === st.currentEnd && st.phase !== 'match_over' ? ' class="active-end"' : '';
+      rh += `<td${cls}>${st.scores.cinnabar[e - 1] ?? '·'}</td>`;
+      gh += `<td${cls}>${st.scores.gold[e - 1] ?? '·'}</td>`;
     }
-    headHtml += '<th class="col-total">TOT</th>';
-    redHtml += `<td class="col-total">${st.totalScore(TEAM.CINNABAR)}</td>`;
-    goldHtml += `<td class="col-total">${st.totalScore(TEAM.GOLD)}</td>`;
-    this.el.gridHead.innerHTML = headHtml;
-    this.el.rowRed.innerHTML = redHtml;
-    this.el.rowGold.innerHTML = goldHtml;
+    $('grid-head').innerHTML = hh; $('row-cinnabar').innerHTML = rh; $('row-gold').innerHTML = gh;
+    $('btn-cam').textContent = `CAM:${st.cameraMode.toUpperCase()}`;
+    $('btn-ice-view').classList.toggle('active', st.showIceReader);
+    $('btn-audio').textContent = this.audio.enabled ? 'SFX' : 'MUTE';
 
-    // Top action button states
-    this.el.btnZoom.classList.toggle('active', st.showMagnifier);
-    this.el.btnIceView.classList.toggle('active', st.showIceReader);
-    this.el.btnAudio.textContent = this.audio.enabled ? 'SFX ON' : 'MUTED';
-
-    // On-ice Skip Call banner (zero-interrupt)
+    const sc = $('skip-call-banner');
+    sc.classList.toggle('hidden', !(st.skipCall.ttl > 0 && st.skipCall.text));
     if (st.skipCall.ttl > 0 && st.skipCall.text) {
-      this.el.skipCall.classList.remove('hidden');
-      this.el.callSpeaker.textContent = st.skipCall.speaker;
-      this.el.callSpeaker.classList.toggle('gold', st.skipCall.team === TEAM.GOLD);
-      this.el.callText.textContent = st.skipCall.text;
+      $('skip-call-speaker').textContent = st.skipCall.speaker;
+      $('skip-call-speaker').classList.toggle('gold', st.skipCall.team === TEAM.GOLD);
+      $('skip-call-text').textContent = st.skipCall.text;
+    }
+    const rt = $('rule-toast');
+    rt.classList.toggle('hidden', !(st.ruleToast.ttl > 0 && st.ruleToast.text));
+    if (st.ruleToast.ttl > 0 && st.ruleToast.text) rt.textContent = st.ruleToast.text;
+
+    $('btn-turn-cw').classList.toggle('active', st.aim.turn > 0);
+    $('btn-turn-ccw').classList.toggle('active', st.aim.turn < 0);
+    const live = st.phase === 'sliding' && st.lastDelivery ? st.lastDelivery : null;
+    const spd = live ? live.speed : st.aim.speed;
+    const intent = live ? live.intent : inferShotIntent(st.aim.speed, st.aim.x);
+    $('weight-readout').textContent = `${intent} · ${spd.toFixed(2)} m/s`;
+    $('weight-slider').value = spd.toFixed(2);
+    const preset = live ? intent.toLowerCase() : WEIGHT_PRESETS.reduce((a, b) => Math.abs(b.speed - st.aim.speed) < Math.abs(a.speed - st.aim.speed) ? b : a).id;
+    $('weight-presets').querySelectorAll('.wt-btn').forEach((b) => b.classList.toggle('active', b.dataset.weight === preset));
+    $('release-val').textContent = `${st.aim.releaseX.toFixed(2)} m`;
+    $('btn-deliver').disabled = st.phase !== 'aim';
+    $('btn-deliver').textContent = st.phase === 'sliding' ? 'IN PLAY' : st.phase === 'ai_think' ? 'RIVAL…' : 'DELIVER';
+
+    const act = st.stones.find((s) => s.id === st.activeStoneId && s.inPlay);
+    if (st.phase === 'sliding' && act) {
+      const sw = Math.round(clamp(st.sweep.intensity * 100, 0, 100));
+      const fp = Math.round(st.ice.sample(act.x, act.y).frost * 100);
+      $('sweep-label').textContent = st.sweep.active ? 'SWEEPING' : 'SPACE: SWEEP';
+      $('sweep-value').textContent = `${sw}% · FROST ${fp}%`;
+      $('sweep-fill').style.width = `${Math.max(8, sw)}%`;
     } else {
-      this.el.skipCall.classList.add('hidden');
+      const fp = Math.round((st.ice.profile.frostLevel ?? 0.8) * 100);
+      $('sweep-label').textContent = 'SPACE: SWEEP';
+      $('sweep-value').textContent = `FROST ${fp}% · ${st.ice.cracks.length} CRK`;
+      $('sweep-fill').style.width = `${clamp(100 - fp * 0.5, 18, 70)}%`;
     }
 
-    // Rule violation toast
-    if (st.ruleToast.ttl > 0 && st.ruleToast.text) {
-      this.el.ruleToast.classList.remove('hidden');
-      this.el.ruleToast.textContent = st.ruleToast.text;
-    } else {
-      this.el.ruleToast.classList.add('hidden');
-    }
-
-    // Delivery & Weight dock
-    this.el.btnCw.classList.toggle('active', st.aim.turn > 0);
-    this.el.btnCcw.classList.toggle('active', st.aim.turn < 0);
-    const closest = this._closestWeightLabel(st.aim.speed);
-    this.el.weightReadout.textContent = `${closest.label} · ${st.aim.speed.toFixed(2)} m/s`;
-    this.el.weightSlider.value = st.aim.speed.toFixed(2);
-    this.el.weightPresets.querySelectorAll('.wt-btn').forEach((b) => {
-      b.classList.toggle('active', b.dataset.weight === closest.id);
-    });
-    this.el.btnDeliver.disabled = st.phase !== 'aim';
-    this.el.btnDeliver.textContent = st.phase === 'sliding' ? 'IN PLAY…' : st.phase === 'ai_think' ? 'RIVAL AIMING' : 'DELIVER STONE';
-
-    // Sweep heat & frost meter (compact single-line labels that never crowd right telemetry)
-    const activeStone = st.stones.find((s) => s.id === st.activeStoneId && s.inPlay);
-    if (st.phase === 'sliding' && activeStone) {
-      const sample = st.ice.sample(activeStone.x, activeStone.y);
-      const swPct = Math.round(clamp(st.sweep.intensity * 100, 0, 100));
-      this.el.sweepLabel.textContent = st.sweep.active ? 'SWEEPING · JADE' : 'SWEEP (SPACE)';
-      this.el.sweepVal.textContent = `${swPct}% · FROST ${Math.round(sample.frost * 100)}%`;
-      this.el.sweepFill.style.width = `${Math.max(12, swPct)}%`;
-    } else {
-      const frostPct = Math.round((st.ice.profile.frostLevel ?? 0.8) * 100);
-      this.el.sweepLabel.textContent = 'SWEEP (SPACE)';
-      this.el.sweepVal.textContent = `FROST ${frostPct}% · ${st.ice.cracks.length} CRK`;
-      this.el.sweepFill.style.width = `${clamp(100 - frostPct * 0.5, 18, 70)}%`;
-    }
-
-    // Telemetry strip
-    this.el.teleIce.textContent = (st.ice.profile.name || 'CELADON').toUpperCase();
-    const house = evaluateHouseStandings(st.stones);
-    if (!house.shotTeam) {
-      this.el.teleShot.textContent = 'OPEN HOUSE';
-    } else {
-      const who = house.shotTeam === TEAM.CINNABAR ? 'RED' : 'GOLD';
-      this.el.teleShot.textContent = `${who} LYING ${house.points} (${house.scoringStones[0].distCm.toFixed(0)} cm)`;
-    }
-
-    // Between-end / Match-over Brazier Card (docked left so house & brass caliper stay 100% visible!)
-    this._syncBrazierCard();
+    const h = evaluateHouseStandings(st.stones);
+    $('tele-shot').textContent = h.isTieMeasure ? 'DEAD TIE' : h.shotTeam ? `${h.shotTeam === TEAM.CINNABAR ? 'RED' : 'GLD'} ${h.points} (${h.scoringStones[0].distCm.toFixed(0)}cm)` : 'OPEN';
+    this._syncMeasure();
   }
 
-  _syncBrazierCard() {
+  _syncMeasure() {
     const st = this.state;
     const show = st.phase === 'end_measure' || st.phase === 'match_over';
-    this.el.brazierCard.classList.toggle('hidden', !show);
-    const dock = document.getElementById('control-dock');
-    if (dock) dock.classList.toggle('dimmed', show);
+    $('measure-strip').classList.toggle('hidden', !show);
+    $('brazier-card').classList.toggle('hidden', !(show && st.brazierOpen));
     if (!show || !st.lastEndSummary) return;
+    const sum = st.lastEndSummary, over = st.phase === 'match_over';
+    const rTot = st.totalScore(TEAM.CINNABAR), gTot = st.totalScore(TEAM.GOLD);
+    const who = sum.shotTeam === TEAM.CINNABAR ? 'RED' : sum.shotTeam === TEAM.GOLD ? 'GOLD' : 'BLANK';
+    const ham = sum.nextHammer === TEAM.CINNABAR ? 'RED' : 'GOLD';
 
-    const sum = st.lastEndSummary;
-    const isMatchOver = st.phase === 'match_over';
+    if (st.mode === 'scenario' && st.scenarioResult) {
+      $('measure-text').textContent = `${st.scenarioResult.passed ? 'PASS' : 'MISS'} · ${st.scenarioResult.title} — ${st.scenarioResult.detail}`;
+    } else if (over) {
+      const lbl = rTot > gTot ? `FINAL WIN ${rTot}–${gTot}` : rTot < gTot ? `FINAL ${rTot}–${gTot}` : `FINAL DRAW ${rTot}–${gTot}`;
+      $('measure-text').textContent = sum.secondTeamStone ? `${lbl} · Δ ${sum.gapCm.toFixed(1)} cm` : lbl;
+    } else if (sum.isExtraEndNext) {
+      $('measure-text').textContent = `TIED ${rTot}–${gTot} · EXTRA END NEXT · HAMMER: ${ham}`;
+    } else {
+      $('measure-text').textContent = sum.isTieMeasure ? `DEAD TIE · BLANK · HAMMER: ${ham}` : `END ${sum.end}: ${who} +${sum.points} (${sum.outcomeType.toUpperCase()}) · HAMMER: ${ham}`;
+    }
+
+    $('btn-retry-16').classList.toggle('hidden', !st.trackCheckpoint);
+    const nextLbl = over ? (st.mode === 'campaign' && st.chapterIndex < CAMPAIGN_CHAPTERS.length - 1 && rTot > gTot ? 'NEXT CHAPTER' : st.mode === 'scenario' ? 'NEXT SCENARIO' : 'PLAY AGAIN') : (sum.isExtraEndNext ? 'EXTRA END' : `END ${st.currentEnd + 1}`);
+    $('btn-measure-next').textContent = nextLbl;
+    if (!st.brazierOpen) return;
+
     const ch = CAMPAIGN_CHAPTERS[st.chapterIndex];
-    this.el.brazierPortrait.src = st.rival?.portrait || './assets/portrait_su.png';
-
-    const winnerTeam = sum.shotTeam === TEAM.CINNABAR ? getTeamDisplayName(TEAM.CINNABAR, st) : getTeamDisplayName(TEAM.GOLD, st);
-    const hammerName = sum.nextHammer === TEAM.CINNABAR ? 'RED' : 'GOLD';
-
-    if (isMatchOver) {
-      const rTot = st.totalScore(TEAM.CINNABAR);
-      const gTot = st.totalScore(TEAM.GOLD);
-      const won = rTot >= gTot;
-      this.el.brazierKicker.textContent = 'THE BRAZIER · SPIRIT OF CURLING';
-      this.el.brazierTitle.textContent = won ? `Victory ${rTot}–${gTot} · ${st.rival.name} Toasts You` : `Match Complete ${rTot}–${gTot}`;
-      this.el.brazierQuote.textContent = st.mode === 'campaign'
-        ? `"${won ? st.rival.calls.endLose : st.rival.calls.endWin}" — ${ch.brazierPrompt}`
-        : `"${won ? st.rival.calls.endLose : st.rival.calls.endWin}"`;
-    } else {
-      this.el.brazierKicker.textContent = `END ${sum.end} MEASURED · MICROMETER CALIPER`;
-      this.el.brazierTitle.textContent = sum.points === 0
-        ? `Blank End — ${hammerName} Retains Hammer`
-        : `${winnerTeam} Scores +${sum.points} (${sum.outcomeType.toUpperCase()})`;
-      this.el.brazierQuote.textContent = `"${sum.shotTeam === TEAM.CINNABAR ? st.rival.calls.endLose : st.rival.calls.endWin}"`;
-    }
-
-    // Caliper millimeter readout
-    if (sum.scoringStones.length > 0) {
-      const c1 = sum.scoringStones[0];
-      const c2 = sum.secondTeamStone;
-      const t1 = c1.team === TEAM.CINNABAR ? 'RED' : 'GOLD';
-      const line2 = c2
-        ? ` vs #2 ${c2.team === TEAM.CINNABAR ? 'RED' : 'GOLD'} ${c2.distCm.toFixed(1)} cm (Δ ${sum.gapCm.toFixed(1)} cm)`
-        : ' (uncontested in house)';
-      this.el.brazierMeasure.textContent = `CALIPER: #1 ${t1} ${c1.distCm.toFixed(1)} cm${line2} · NEXT HAMMER: ${hammerName}`;
-    } else {
-      this.el.brazierMeasure.textContent = `HOUSE CLEAR · BLANK END · NEXT HAMMER: ${hammerName}`;
-    }
-
-    // Render Brazier physical choices at the end of Campaign Chapters 1–3
-    const choices = isMatchOver && st.mode === 'campaign' ? (ch.brazierChoices || []) : [];
-    if (choices.length > 0 && this.el.brazierChoices.dataset.chapter !== `${st.chapterIndex}-${st.currentEnd}`) {
-      this.el.brazierChoices.dataset.chapter = `${st.chapterIndex}-${st.currentEnd}`;
+    $('brazier-portrait').src = st.rival?.portrait || './assets/portrait_su.png';
+    $('brazier-kicker').textContent = over ? 'THE BRAZIER · MATCH COMPLETE' : `END ${sum.end} SUMMARY`;
+    $('brazier-title').textContent = over ? (rTot > gTot ? `Victory ${rTot}–${gTot}` : `Final ${rTot}–${gTot}`) : (sum.points === 0 ? 'Blank End' : `${who} +${sum.points}`);
+    $('brazier-quote').textContent = `"${rTot >= gTot ? st.rival.calls.endLose : st.rival.calls.endWin}"`;
+    $('brazier-measure').textContent = over ? `FINAL ${rTot}–${gTot}` : `HAMMER NEXT END: ${ham}`;
+    const choices = over && st.mode === 'campaign' && rTot > gTot ? (ch.brazierChoices || []) : [];
+    const bc = $('brazier-choices');
+    if (choices.length > 0 && bc.dataset.chapter !== `${st.chapterIndex}-${st.currentEnd}`) {
+      bc.dataset.chapter = `${st.chapterIndex}-${st.currentEnd}`;
       this.pickedChoiceId = choices[0].id;
-      this.el.brazierChoices.innerHTML = '';
+      bc.innerHTML = '';
       for (const c of choices) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `choice-btn${c.id === this.pickedChoiceId ? ' picked' : ''}`;
-        btn.innerHTML = `<span class="choice-title">${c.title}</span><span class="choice-desc">${c.desc}</span>`;
-        btn.addEventListener('click', () => {
-          this.pickedChoiceId = c.id;
-          this.el.brazierChoices.querySelectorAll('.choice-btn').forEach((x) => x.classList.remove('picked'));
-          btn.classList.add('picked');
-        });
-        this.el.brazierChoices.appendChild(btn);
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = `choice-btn${c.id === this.pickedChoiceId ? ' picked' : ''}`;
+        b.innerHTML = `<span class="choice-title">${c.title}</span><span class="choice-desc">${c.desc}</span>`;
+        b.onclick = () => { this.pickedChoiceId = c.id; bc.querySelectorAll('.choice-btn').forEach((x) => x.classList.remove('picked')); b.classList.add('picked'); };
+        bc.appendChild(b);
       }
-      this.el.brazierChoices.classList.remove('hidden');
-    } else if (choices.length === 0) {
-      this.el.brazierChoices.classList.add('hidden');
-    }
-
-    this.el.btnBrazierNext.textContent = isMatchOver
-      ? (st.mode === 'campaign' && st.chapterIndex < CAMPAIGN_CHAPTERS.length - 1 ? 'NEXT CHAPTER' : 'PLAY AGAIN')
-      : `BEGIN END ${st.currentEnd + 1}`;
+      bc.classList.remove('hidden');
+    } else if (choices.length === 0) bc.classList.add('hidden');
+    $('btn-brazier-next').textContent = nextLbl;
   }
 }

@@ -8,9 +8,11 @@ export const CANVAS_H = 800;
 export const PX_PER_M = 100;
 export const SHEET_X0 = 42;
 export const SHEET_Y0 = 162; // 4.75 m -> 475 px, centered around y = 400
-export const SHEET_LEN_M = 11.96; // 1196 px -> x: 42..1238
-export const SHEET_WID_M = 4.75;  // 475 px  -> y: 162..637
-export const SHEET_HALF_W = SHEET_WID_M * 0.5; // 2.375 m
+export const SHEET_LEN_M = 11.96;
+export const SHEET_WID_M = 4.75;
+export const SHEET_HALF_W = SHEET_WID_M * 0.5;
+export const DEFAULT_CAMERA = { cx: 5.98, cy: 0.0, zoom: 1.0, screenCy: 400 };
+export const TIE_EPS_M = 0.0005;
 
 // Key sheet markings (meters from left Hack wall)
 export const HACK_X = 0.42;
@@ -66,17 +68,19 @@ export const PALETTE = {
   kintsugiCyan: '#eefcff',
 };
 
-export function worldToScreen(wx, wy) {
+export function worldToScreen(wx, wy, cam = DEFAULT_CAMERA) {
+  const scale = PX_PER_M * cam.zoom;
   return {
-    x: SHEET_X0 + wx * PX_PER_M,
-    y: SHEET_Y0 + (wy + SHEET_HALF_W) * PX_PER_M,
+    x: CANVAS_W * 0.5 + (wx - cam.cx) * scale,
+    y: (cam.screenCy ?? 400) + (wy - cam.cy) * scale,
   };
 }
 
-export function screenToWorld(sx, sy) {
+export function screenToWorld(sx, sy, cam = DEFAULT_CAMERA) {
+  const scale = PX_PER_M * cam.zoom;
   return {
-    x: (sx - SHEET_X0) / PX_PER_M,
-    y: (sy - SHEET_Y0) / PX_PER_M - SHEET_HALF_W,
+    x: cam.cx + (sx - CANVAS_W * 0.5) / scale,
+    y: cam.cy + (sy - (cam.screenCy ?? 400)) / scale,
   };
 }
 

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-// Dual keyboard + mouse input handler for aiming Skip's broom, tuning weight & curl,
-// delivering stones, active sweeping + directional carve, and camera toggles.
+// Keyboard + pointer controls using unified camera inverse projection, blur safety,
+// release-gate adjustment, camera cycle, and Brazier-aware continue handling.
 
 import { CANVAS_W, CANVAS_H, WEIGHT_PRESETS, screenToWorld } from './constants.js';
 
-export function bindControls(canvas, state, hud, audio) {
+export function bindControls(canvas, state, hud, audio, renderer) {
   let draggingAim = false;
   let pointerSweep = false;
   const heldKeys = new Set();
@@ -17,19 +17,22 @@ export function bindControls(canvas, state, hud, audio) {
     };
   };
 
+  const clearAll = () => {
+    draggingAim = false;
+    pointerSweep = false;
+    heldKeys.clear();
+    state.clearHeldInputs();
+  };
+  window.addEventListener('blur', clearAll);
+
   canvas.addEventListener('pointerdown', (e) => {
     audio.unlock();
-    if (e.button === 2) {
-      state.toggleTurn();
-      hud.sync();
-      return;
-    }
+    if (e.button === 2) { state.toggleTurn(); hud.sync(); return; }
     if (e.button !== 0) return;
-
     if (state.phase === 'aim') {
       draggingAim = true;
       const { sx, sy } = canvasCoords(e);
-      const w = screenToWorld(sx, sy);
+      const w = screenToWorld(sx, sy, renderer.camera);
       state.setAimTarget(w.x, w.y);
       hud.sync();
     } else if (state.phase === 'sliding') {
@@ -42,7 +45,7 @@ export function bindControls(canvas, state, hud, audio) {
   window.addEventListener('pointermove', (e) => {
     if (!draggingAim || state.phase !== 'aim') return;
     const { sx, sy } = canvasCoords(e);
-    const w = screenToWorld(sx, sy);
+    const w = screenToWorld(sx, sy, renderer.camera);
     state.setAimTarget(w.x, w.y);
   });
 
@@ -67,55 +70,39 @@ export function bindControls(canvas, state, hud, audio) {
     audio.unlock();
     heldKeys.add(e.code);
 
-    if (e.code === 'Space') {
+    if (e.code === 'Space' || e.code === 'Enter') {
       e.preventDefault();
-      if (state.phase === 'sliding') {
+      if (state.phase === 'sliding' && e.code === 'Space') {
         state.setPlayerSweep(true, currentCarve());
       } else if (state.phase === 'aim') {
         state.deliverCurrentShot();
         hud.sync();
       } else if (state.phase === 'end_measure' || state.phase === 'match_over') {
-        state.proceedAfterEnd();
-        hud.sync();
-      }
-      return;
-    }
-
-    if (e.code === 'Enter') {
-      e.preventDefault();
-      if (state.phase === 'aim') {
-        state.deliverCurrentShot();
-        hud.sync();
-      } else if (state.phase === 'end_measure' || state.phase === 'match_over') {
-        state.proceedAfterEnd();
-        hud.sync();
+        hud.confirmContinue();
       }
       return;
     }
 
     if (e.code === 'KeyQ') { state.setTurn(-1); hud.sync(); }
     else if (e.code === 'KeyE') { state.setTurn(1); hud.sync(); }
-    else if (e.code === 'KeyZ') { state.showMagnifier = !state.showMagnifier; hud.sync(); }
+    else if (e.code === 'KeyC' || e.code === 'KeyZ') { state.cycleCameraMode(); hud.sync(); }
+    else if (e.code === 'KeyH') { state.showHud = !state.showHud; hud.sync(); }
+    else if (e.code === 'BracketLeft') { state.nudgeReleaseX(-0.25); hud.sync(); }
+    else if (e.code === 'BracketRight') { state.nudgeReleaseX(0.25); hud.sync(); }
     else if (e.code === 'Tab') { e.preventDefault(); state.showIceReader = !state.showIceReader; hud.sync(); }
     else if (e.code === 'KeyM') { audio.setEnabled(!audio.enabled); hud.sync(); }
-    else if (e.code === 'KeyR') { state.startCampaignChapter(state.chapterIndex, false); hud.sync(); }
+    else if (e.code === 'KeyR') { state.startCampaignChapter(state.chapterIndex, false, true); hud.sync(); }
     else if (e.code >= 'Digit1' && e.code <= 'Digit5') {
       const idx = Number(e.code.slice(5)) - 1;
-      if (WEIGHT_PRESETS[idx]) {
-        state.setWeightPreset(WEIGHT_PRESETS[idx].id);
-        hud.sync();
-      }
+      if (WEIGHT_PRESETS[idx]) { state.setWeightPreset(WEIGHT_PRESETS[idx].id); hud.sync(); }
     }
   });
 
   window.addEventListener('keyup', (e) => {
     heldKeys.delete(e.code);
-    if (e.code === 'Space' && !pointerSweep) {
-      state.setPlayerSweep(false, 0);
-    }
+    if (e.code === 'Space' && !pointerSweep) state.setPlayerSweep(false, 0);
   });
 
-  // Continuous fine keyboard aiming & directional sweep carve each animation frame
   return function pollContinuousInput(dt) {
     if (state.phase === 'aim') {
       if (heldKeys.has('KeyW') || heldKeys.has('ArrowUp')) state.nudgeAim(-1.15 * dt);

@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: MIT
-// Living Celadon Ice Field: persistent swept frost-clearing jade tracks + heavy-impact kintsugi stress cracks.
+// Living Celadon Ice Field: persistent team-tagged swept frost lanes and kintsugi impact cracks.
 
 import { SHEET_LEN_M, SHEET_WID_M, SHEET_HALF_W, clamp } from './constants.js';
 
-const GRID_W = 120; // 10 cm cells along sheet length
-const GRID_H = 48;  // ~10 cm cells across sheet width
+const GRID_W = 120;
+const GRID_H = 48;
 
 export class LivingIceField {
   constructor(seed = 1, profile = null) {
     this.width = GRID_W;
     this.height = GRID_H;
-    // frost: 0 = polished mirror jade seam (fast, straight), 1 = fresh pebbled snow frost (slower, high curl)
     this.frost = new Float32Array(GRID_W * GRID_H);
     this.baseFrost = new Float32Array(GRID_W * GRID_H);
-    // micro-slope crown: subtle real ice-maker camber (positive pushes gently outward/inward)
     this.crown = new Float32Array(GRID_W * GRID_H);
-    // Visual persistent sweep trail strokes & kintsugi impact fracture trees
     this.brushTrails = [];
     this.cracks = [];
+    this._isSim = false;
     this.profile = profile || {
       name: 'First Frost',
       frostLevel: 0.72,
@@ -28,80 +26,35 @@ export class LivingIceField {
     this.reset(seed, this.profile);
   }
 
-  reset(seed = 1, profile = this.profile) {
-    this.profile = { ...this.profile, ...profile };
-    this.brushTrails = [];
-    this.cracks = [];
-    const base = clamp(this.profile.frostLevel ?? 0.72, 0.25, 1.0);
-    const crownAmp = this.profile.crownBias ?? 0;
-
-    for (let gy = 0; gy < GRID_H; gy++) {
-      const ny = (gy + 0.5) / GRID_H * 2 - 1; // -1..1 across sheet
-      for (let gx = 0; gx < GRID_W; gx++) {
-        const nx = (gx + 0.5) / GRID_W;
-        const idx = gy * GRID_W + gx;
-        const wave = Math.sin(nx * 14.3 + seed * 1.7) * Math.cos(ny * 5.2 - seed * 0.9);
-        const micro = Math.sin(nx * 37.1 + ny * 21.7 + seed * 3.1) * 0.05;
-        const edgeFrost = Math.abs(ny) > 0.72 ? (Math.abs(ny) - 0.72) * 0.45 : 0;
-        const f = clamp(base + wave * 0.07 + micro + edgeFrost, 0.22, 1.0);
-        this.frost[idx] = f;
-        this.baseFrost[idx] = f;
-        // Subtle crown slope (authentic curling sheet fall)
-        this.crown[idx] = crownAmp * ny * (0.4 + 0.6 * nx);
-      }
-    }
-
-    // Optional pre-existing stress fractures (e.g., Chapter 3 / kept kintsugi cracks)
-    if (this.profile.preCracks > 0) {
-      const anchors = [
-        { x: 7.4, y: -0.42, energy: 0.85 },
-        { x: 9.1, y: 0.58, energy: 0.92 },
-        { x: 8.3, y: -0.10, energy: 0.78 },
-      ];
-      for (let i = 0; i < Math.min(this.profile.preCracks, anchors.length); i++) {
-        this.addImpactCrack(anchors[i].x, anchors[i].y, anchors[i].energy, seed + i * 19);
-      }
-    }
-  }
-
-  cellIndex(wx, wy) {
-    const gx = clamp(Math.floor((wx / SHEET_LEN_M) * GRID_W), 0, GRID_W - 1);
-    const gy = clamp(Math.floor(((wy + SHEET_HALF_W) / SHEET_WID_M) * GRID_H), 0, GRID_H - 1);
-    return { gx, gy, idx: gy * GRID_W + gx };
-  }
-
-  // Sweep clears frost ahead of moving stone, carving a persistent polished jade track
-  applySweep(wx, wy, vx, vy, intensity = 1.0, carveBias = 0, team = 'cinnabar') {
+  applySweep(wx, wy, vx, vy, intensity = 1.0, carveBias = 0, team = 'cinnabar', shotNum = 0) {
     const speed = Math.hypot(vx, vy);
     if (speed < 0.05 || intensity <= 0.01) return;
     const dirX = vx / speed;
     const dirY = vy / speed;
-    const perpX = -dirY;
-    const perpY = dirX;
-    // Sweep pad sits 0.34 m ahead of stone, shifted slightly laterally when carving
-    const sx = wx + dirX * 0.34 + perpX * carveBias * 0.14;
-    const sy = wy + dirY * 0.34 + perpY * carveBias * 0.14;
+    const sx = wx + dirX * 0.34 - dirY * carveBias * 0.14;
+    const sy = wy + dirY * 0.34 + dirX * carveBias * 0.14;
 
-    const radiusCells = 3;
+    const r = 3;
     const { gx: cx, gy: cy } = this.cellIndex(sx, sy);
-    for (let dy = -radiusCells; dy <= radiusCells; dy++) {
+    for (let dy = -r; dy <= r; dy++) {
       const gy = cy + dy;
       if (gy < 0 || gy >= GRID_H) continue;
-      for (let dx = -radiusCells; dx <= radiusCells; dx++) {
+      for (let dx = -r; dx <= r; dx++) {
         const gx = cx + dx;
         if (gx < 0 || gx >= GRID_W) continue;
         const d = Math.hypot(dx, dy);
-        if (d > radiusCells) continue;
-        const falloff = (1 - d / (radiusCells + 0.3)) * intensity;
+        if (d > r) continue;
+        const falloff = (1 - d / (r + 0.3)) * intensity;
         const idx = gy * GRID_W + gx;
-        // Melt & clear pebble frost down to mirror jade minimum (0.06)
         this.frost[idx] = Math.max(0.06, this.frost[idx] - falloff * 0.16);
       }
     }
 
-    // Record high-resolution calligraphic brush ribbon point
+    if (this._isSim) return;
     const last = this.brushTrails[this.brushTrails.length - 1];
-    if (last && last.active && Math.hypot(sx - last.lastX, sy - last.lastY) < 0.75) {
+    const canJoin = last && last.active && last.team === team && last.shotNum === shotNum
+      && Math.hypot(sx - last.lastX, sy - last.lastY) < 0.75;
+    if (canJoin) {
       if (Math.hypot(sx - last.lastX, sy - last.lastY) >= 0.055) {
         last.points.push({ x: sx, y: sy, w: 0.24 + intensity * 0.14, heat: intensity });
         last.lastX = sx;
@@ -111,6 +64,7 @@ export class LivingIceField {
       this.brushTrails.push({
         active: true,
         team,
+        shotNum,
         age: 0,
         lastX: sx,
         lastY: sy,
@@ -120,11 +74,46 @@ export class LivingIceField {
     }
   }
 
-  finishActiveTrail() {
-    for (const t of this.brushTrails) t.active = false;
+  sample(wx, wy) {
+    const { idx } = this.cellIndex(wx, wy);
+    const frost = this.frost[idx];
+    const crown = this.crown[idx];
+    let crackGrip = 0;
+    let crackDeflect = 0;
+    for (let i = 0; i < this.cracks.length; i++) {
+      const c = this.cracks[i];
+      const dy = wy - c.y;
+      const d = Math.hypot(wx - c.x, dy);
+      if (d < c.radius) {
+        const w = (1 - d / c.radius) * c.strength;
+        crackGrip = Math.max(crackGrip, w);
+        crackDeflect += (dy >= 0 ? 1 : -1) * w * 0.18;
+      }
+    }
+    return {
+      frost,
+      crown,
+      crackGrip,
+      crackDeflect,
+      frictionMul: 0.67 + frost * 0.42 + crackGrip * 0.18,
+      curlMul: 0.54 + frost * 0.56 + crackGrip * 0.28,
+    };
   }
 
-  // Heavy granite collision fractures the glaze into kintsugi stress veins
+  cloneForSim() {
+    const copy = Object.create(LivingIceField.prototype);
+    copy.width = this.width;
+    copy.height = this.height;
+    copy.frost = new Float32Array(this.frost);
+    copy.baseFrost = this.baseFrost;
+    copy.crown = this.crown;
+    copy.brushTrails = [];
+    copy.cracks = this.cracks.map((c) => ({ ...c }));
+    copy.profile = this.profile;
+    copy._isSim = true;
+    return copy;
+  }
+
   addImpactCrack(wx, wy, impactStrength, seed = 7) {
     const sens = this.profile.crackSensitivity ?? 1.0;
     const power = clamp(impactStrength * sens, 0.35, 1.5);
@@ -135,7 +124,6 @@ export class LivingIceField {
       s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
       return s / 4294967295;
     };
-
     for (let i = 0; i < rayCount; i++) {
       let ang = (i / rayCount) * Math.PI * 2 + (rand() - 0.5) * 0.48;
       const segs = 3 + Math.floor(rand() * 2);
@@ -151,7 +139,6 @@ export class LivingIceField {
       }
       branches.push(pts);
     }
-
     this.cracks.push({
       x: wx,
       y: wy,
@@ -163,7 +150,10 @@ export class LivingIceField {
     if (this.cracks.length > 10) this.cracks.shift();
   }
 
-  // Slow refreeze between throws while preserving readable ice memory throughout the end
+  finishActiveTrail() {
+    for (const t of this.brushTrails) t.active = false;
+  }
+
   coolBetweenShots() {
     for (let i = 0; i < this.frost.length; i++) {
       this.frost[i] = this.frost[i] + (this.baseFrost[i] - this.frost[i]) * 0.16;
@@ -177,44 +167,44 @@ export class LivingIceField {
     }
   }
 
-  // Sample local ice physics modifiers at world coordinates (wx, wy)
-  sample(wx, wy) {
-    const { idx } = this.cellIndex(wx, wy);
-    const frost = this.frost[idx];
-    const crown = this.crown[idx];
+  cellIndex(wx, wy) {
+    const gx = clamp(Math.floor((wx / SHEET_LEN_M) * GRID_W), 0, GRID_W - 1);
+    const gy = clamp(Math.floor(((wy + SHEET_HALF_W) / SHEET_WID_M) * GRID_H), 0, GRID_H - 1);
+    return { gx, gy, idx: gy * GRID_W + gx };
+  }
 
-    // Check proximity to kintsugi fracture lines (adds subtle bite/grip + micro-deflection)
-    let crackGrip = 0;
-    let crackDeflect = 0;
-    for (let i = 0; i < this.cracks.length; i++) {
-      const c = this.cracks[i];
-      const dx = wx - c.x;
-      const dy = wy - c.y;
-      const d = Math.hypot(dx, dy);
-      if (d < c.radius) {
-        const w = (1 - d / c.radius) * c.strength;
-        crackGrip = Math.max(crackGrip, w);
-        crackDeflect += (dy >= 0 ? 1 : -1) * w * 0.18;
+  reset(seed = 1, profile = this.profile) {
+    this.profile = { ...this.profile, ...profile };
+    this.brushTrails = [];
+    this.cracks = [];
+    this._isSim = false;
+    const base = clamp(this.profile.frostLevel ?? 0.72, 0.25, 1.0);
+    const crownAmp = this.profile.crownBias ?? 0;
+
+    for (let gy = 0; gy < GRID_H; gy++) {
+      const ny = ((gy + 0.5) / GRID_H) * 2 - 1;
+      for (let gx = 0; gx < GRID_W; gx++) {
+        const nx = (gx + 0.5) / GRID_W;
+        const idx = gy * GRID_W + gx;
+        const wave = Math.sin(nx * 14.3 + seed * 1.7) * Math.cos(ny * 5.2 - seed * 0.9);
+        const micro = Math.sin(nx * 37.1 + ny * 21.7 + seed * 3.1) * 0.05;
+        const edgeFrost = Math.abs(ny) > 0.72 ? (Math.abs(ny) - 0.72) * 0.45 : 0;
+        const f = clamp(base + wave * 0.07 + micro + edgeFrost, 0.22, 1.0);
+        this.frost[idx] = f;
+        this.baseFrost[idx] = f;
+        this.crown[idx] = crownAmp * ny * (0.4 + 0.6 * nx);
       }
     }
 
-    // Polished jade track (frost ~0.08) cuts friction by ~33% and straightens curl by ~46%
-    const frictionMul = 0.67 + frost * 0.42 + crackGrip * 0.18;
-    const curlMul = 0.54 + frost * 0.56 + crackGrip * 0.28;
-    return { frost, crown, crackGrip, crackDeflect, frictionMul, curlMul };
-  }
-
-  // Deep-clone grid for deterministic side-effect-free trajectory prediction
-  cloneForSim() {
-    const copy = Object.create(LivingIceField.prototype);
-    copy.width = this.width;
-    copy.height = this.height;
-    copy.frost = new Float32Array(this.frost);
-    copy.baseFrost = this.baseFrost;
-    copy.crown = this.crown;
-    copy.brushTrails = [];
-    copy.cracks = this.cracks;
-    copy.profile = this.profile;
-    return copy;
+    if (this.profile.preCracks > 0) {
+      const anchors = [
+        { x: 7.4, y: -0.42, energy: 0.85 },
+        { x: 9.1, y: 0.58, energy: 0.92 },
+        { x: 8.3, y: -0.10, energy: 0.78 },
+      ];
+      for (let i = 0; i < Math.min(this.profile.preCracks, anchors.length); i++) {
+        this.addImpactCrack(anchors[i].x, anchors[i].y, anchors[i].energy, seed + i * 19);
+      }
+    }
   }
 }

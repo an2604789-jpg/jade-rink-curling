@@ -8,77 +8,75 @@
 </head>
 <body>
   <div id="app">
-    <header id="scoreboard-bar" aria-label="Club Hanging Scoreboard">
-      <div class="team-badge team-cinnabar" id="badge-cinnabar">
-        <img id="portrait-cinnabar" src="./assets/portrait_player.png" alt="Player Skip" class="portrait" />
-        <div class="team-meta">
-          <div class="team-name-row">
-            <span class="stone-dot dot-cinnabar"></span>
-            <span id="name-cinnabar" class="team-name">JADE COURT</span>
-            <span id="hammer-cinnabar" class="hammer-pill" title="Hammer (Last Stone Advantage)">&#x2692; HAMMER</span>
-          </div>
-          <div id="stones-cinnabar" class="stone-rack" aria-label="Cinnabar Stones Left"></div>
-        </div>
-      </div>
-
-      <div class="hanging-board" id="hanging-board">
-        <div class="board-header-row">
-          <span class="board-title" id="match-context">CH.4 · THE LAST FREEZE</span>
-          <span class="end-pill" id="end-pill">END 1 / 6</span>
-          <span class="fgz-pill" id="fgz-pill">FGZ 5-ROCK</span>
-        </div>
-        <table class="card-grid" id="score-grid" aria-label="End by End Scoreboard">
-          <thead>
-            <tr id="grid-head">
-              <th>TEAM</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th class="col-total">TOT</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr id="row-cinnabar">
-              <td class="row-label lbl-cinnabar">RED</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td class="col-total">0</td>
-            </tr>
-            <tr id="row-gold">
-              <td class="row-label lbl-gold">GLD</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td class="col-total">0</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="team-badge team-gold" id="badge-gold">
-        <div class="team-meta align-right">
-          <div class="team-name-row align-right">
-            <span id="hammer-gold" class="hammer-pill hidden" title="Hammer (Last Stone Advantage)">&#x2692; HAMMER</span>
-            <span id="name-gold" class="team-name">LADY SU</span>
-            <span class="stone-dot dot-gold"></span>
-          </div>
-          <div id="stones-gold" class="stone-rack align-right" aria-label="Gold Stones Left"></div>
-        </div>
-        <img id="portrait-gold" src="./assets/portrait_su.png" alt="Rival Skip" class="portrait" />
-      </div>
-
-      <div class="top-actions">
-        <button id="btn-menu" class="icon-btn" type="button" title="Campaign & Modes">MODES</button>
-        <button id="btn-zoom" class="icon-btn" type="button" title="Toggle House Magnifier (Z)">ZOOM</button>
-        <button id="btn-ice-view" class="icon-btn" type="button" title="Toggle Frost & Crack Reader (Tab)">ICE</button>
-        <button id="btn-audio" class="icon-btn" type="button" title="Toggle Sound (M)">SFX</button>
-      </div>
-    </header>
-
     <main id="stage-wrap">
+      <header id="scoreboard-bar" aria-label="Club Scoreboard">
+        <div class="team-badge" id="badge-cinnabar">
+          <img id="portrait-cinnabar" src="./assets/portrait_player.png" alt="Player Skip" class="portrait" />
+          <div class="team-meta">
+            <div class="team-name-row">
+              <span id="name-cinnabar" class="team-name">JADE COURT</span>
+              <span id="hammer-cinnabar" class="hammer-pill">&#x2692; HAMMER</span>
+            </div>
+            <div id="stones-cinnabar" class="stone-rack"></div>
+          </div>
+          <span id="score-cinnabar" class="team-score score-red">0</span>
+        </div>
+
+        <div class="hanging-board">
+          <div class="board-header-row">
+            <span class="board-title" id="match-context">CH.1 · FIRST FROST</span>
+            <span class="end-pill" id="end-pill">END 1/4</span>
+            <span class="fgz-pill" id="fgz-pill">S1 · FGZ 5</span>
+          </div>
+          <table class="card-grid" id="score-grid">
+            <thead><tr id="grid-head"></tr></thead>
+            <tbody><tr id="row-cinnabar"></tr><tr id="row-gold"></tr></tbody>
+          </table>
+        </div>
+
+        <div class="team-badge" id="badge-gold">
+          <span id="score-gold" class="team-score score-gold">0</span>
+          <div class="team-meta align-right">
+            <div class="team-name-row align-right">
+              <span id="hammer-gold" class="hammer-pill hidden">&#x2692; HAMMER</span>
+              <span id="name-gold" class="team-name">LADY SU</span>
+            </div>
+            <div id="stones-gold" class="stone-rack align-right"></div>
+          </div>
+          <img id="portrait-gold" src="./assets/portrait_su.png" alt="Rival Skip" class="portrait" />
+        </div>
+
+        <div class="top-actions">
+          <button id="btn-menu" class="icon-btn" type="button">MODES</button>
+          <button id="btn-cam" class="icon-btn" type="button">CAM:AUTO</button>
+          <button id="btn-ice-view" class="icon-btn" type="button">ICE</button>
+          <button id="btn-audio" class="icon-btn" type="button">SFX</button>
+        </div>
+      </header>
+
       <canvas id="rink-canvas" width="1280" height="800" aria-label="Overhead Celadon Curling Sheet"></canvas>
 
       <div id="skip-call-banner" class="skip-call hidden" role="status" aria-live="polite">
         <span id="skip-call-speaker" class="call-speaker">SKIP</span>
-        <span id="skip-call-text" class="call-text">HURRY HARD — open the jade seam!</span>
+        <span id="skip-call-text" class="call-text"></span>
       </div>
 
       <div id="rule-toast" class="rule-toast hidden" role="alert"></div>
 
-      <aside id="brazier-card" class="brazier-card hidden" aria-label="The Brazier — Between Ends">
+      <div id="measure-strip" class="measure-strip hidden">
+        <span id="measure-text" class="measure-text"></span>
+        <div class="measure-btns">
+          <button id="btn-retry-16" class="icon-btn hidden" type="button">RETRY S16</button>
+          <button id="btn-brazier-toggle" class="icon-btn" type="button">BRAZIER</button>
+          <button id="btn-measure-next" class="primary-btn" type="button">NEXT</button>
+        </div>
+      </div>
+
+      <aside id="brazier-card" class="brazier-card hidden" aria-label="The Brazier">
         <div class="brazier-head">
           <img id="brazier-portrait" src="./assets/portrait_su.png" alt="Rival" class="brazier-portrait" />
           <div>
-            <div id="brazier-kicker" class="brazier-kicker">THE BRAZIER · SPIRIT OF CURLING</div>
+            <div id="brazier-kicker" class="brazier-kicker">THE BRAZIER</div>
             <h2 id="brazier-title" class="brazier-title">End Summary</h2>
           </div>
         </div>
@@ -86,79 +84,71 @@
         <div id="brazier-measure" class="brazier-measure"></div>
         <div id="brazier-choices" class="brazier-choices"></div>
         <div class="brazier-footer">
-          <button id="btn-brazier-next" class="primary-btn" type="button">NEXT END</button>
+          <button id="btn-brazier-next" class="primary-btn" type="button">CONTINUE</button>
         </div>
       </aside>
 
-      <section id="mode-overlay" class="mode-overlay hidden" aria-label="Mode and Story Select">
+      <section id="mode-overlay" class="mode-overlay hidden" aria-label="Mode Select">
         <div class="mode-panel">
           <div class="mode-hero">
             <div class="mode-seal">JADE RINK</div>
             <div>
               <h1>JADE RINK: Last Freeze</h1>
-              <p class="mode-sub">Century-old celadon courtyard ice · Sweep frost into fast jade tracks · Fracture the glaze on heavy take-outs</p>
+              <p class="mode-sub">Ride their swept track · Know when to release the broom · Fracture the glaze</p>
             </div>
             <button id="btn-close-menu" class="icon-btn" type="button">CLOSE</button>
           </div>
           <div class="mode-tabs">
-            <button class="tab-btn active" data-tab="campaign" type="button">STORY BONSPIEL (4 CH)</button>
-            <button class="tab-btn" data-tab="scenarios" type="button">6 TACTICAL SCENARIOS</button>
-            <button class="tab-btn" data-tab="quick" type="button">FREE MATCH &amp; 2P</button>
+            <button class="tab-btn active" data-tab="campaign" type="button">STORY (4 CH)</button>
+            <button class="tab-btn" data-tab="scenarios" type="button">6 SCENARIOS</button>
+            <button class="tab-btn" data-tab="quick" type="button">FREE &amp; 2P</button>
           </div>
           <div id="mode-body" class="mode-body"></div>
         </div>
       </section>
-    </main>
 
-    <footer id="control-dock" aria-label="Delivery and Sweeping Controls">
-      <div class="dock-section turn-section">
-        <span class="dock-label">TURN (Q/E)</span>
+      <footer id="control-dock" aria-label="Delivery and Sweeping Controls">
         <div class="turn-toggle">
-          <button id="btn-turn-cw" class="seg-btn active" type="button">CW &#x21BB; IN</button>
-          <button id="btn-turn-ccw" class="seg-btn" type="button">CCW &#x21BA; OUT</button>
+          <button id="btn-turn-cw" class="seg-btn active" type="button">CW &#x21BB;</button>
+          <button id="btn-turn-ccw" class="seg-btn" type="button">CCW &#x21BA;</button>
         </div>
-      </div>
 
-      <div class="dock-section weight-section">
-        <div class="weight-top">
-          <span class="dock-label">WEIGHT (1–5)</span>
-          <span id="weight-readout" class="weight-readout">DRAW · 3.58 m/s</span>
+        <div class="weight-section">
+          <div class="weight-top">
+            <div class="weight-presets" id="weight-presets">
+              <button class="wt-btn" data-weight="guard" type="button">GRD</button>
+              <button class="wt-btn active" data-weight="draw" type="button">DRW</button>
+              <button class="wt-btn" data-weight="hack" type="button">HCK</button>
+              <button class="wt-btn" data-weight="board" type="button">BRD</button>
+              <button class="wt-btn" data-weight="peel" type="button">PEL</button>
+            </div>
+            <span id="weight-readout" class="weight-readout">DRAW · 3.58 m/s</span>
+          </div>
+          <input id="weight-slider" type="range" min="2.80" max="6.10" step="0.02" value="3.58" aria-label="Weight" />
         </div>
-        <div class="weight-presets" id="weight-presets">
-          <button class="wt-btn" data-weight="guard" type="button">GUARD</button>
-          <button class="wt-btn active" data-weight="draw" type="button">DRAW</button>
-          <button class="wt-btn" data-weight="hack" type="button">HACK</button>
-          <button class="wt-btn" data-weight="board" type="button">BOARD</button>
-          <button class="wt-btn" data-weight="peel" type="button">PEEL</button>
-        </div>
-        <input id="weight-slider" type="range" min="2.80" max="6.10" step="0.02" value="3.58" aria-label="Shot Weight" />
-      </div>
 
-      <div class="dock-section action-section">
-        <button id="btn-deliver" class="deliver-btn" type="button">DELIVER STONE</button>
-        <div class="sweep-meter-wrap" id="sweep-meter-wrap">
+        <div class="gate-pill" title="Planned Sweep Release Gate ([ / ])">
+          <span class="dock-label">STOP</span>
+          <span id="release-val" class="weight-readout">6.80 m</span>
+        </div>
+
+        <button id="btn-deliver" class="deliver-btn" type="button">DELIVER</button>
+
+        <div class="sweep-meter-wrap">
           <div class="sweep-top">
-            <span id="sweep-label" class="dock-label">HOLD SPACE / LMB TO SWEEP</span>
-            <span id="sweep-value" class="sweep-val">FROST 100%</span>
+            <span id="sweep-label" class="dock-label">SPACE: SWEEP</span>
+            <span id="sweep-value" class="sweep-val">F86</span>
           </div>
           <div class="sweep-track"><div id="sweep-fill" class="sweep-fill"></div></div>
         </div>
-      </div>
 
-      <div class="dock-section status-section">
-        <div class="telemetry-row">
-          <span class="tele-key">ICE</span><span id="tele-ice" class="tele-val">FIRST FROST</span>
+        <div class="shot-pill">
+          <span class="tele-key">SHOT</span>
+          <span id="tele-shot" class="tele-val">OPEN</span>
         </div>
-        <div class="telemetry-row">
-          <span class="tele-key">SHOT ROCK</span><span id="tele-shot" class="tele-val">OPEN HOUSE</span>
-        </div>
-        <div class="telemetry-row">
-          <span class="tele-key">KEYS</span><span class="tele-val tele-keys">W/S Aim · Space Sweep · Z Zoom</span>
-        </div>
-      </div>
-    </footer>
+      </footer>
+    </main>
   </div>
-
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
