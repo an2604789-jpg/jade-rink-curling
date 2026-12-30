@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>JADE RINK: Last Freeze — Celadon Courtyard Curling</title>
-<link rel="stylesheet" href="./styles.css" />
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <div id="app">
@@ -58,7 +58,16 @@
 <footer id="control-dock" aria-label="Delivery and Sweeping Controls">
 <div class="turn-toggle"><button id="btn-turn-cw" class="seg-btn active" type="button">CW &#x21BB;</button><button id="btn-turn-ccw" class="seg-btn" type="button">CCW &#x21BA;</button></div>
 <div class="weight-section">
-<div class="weight-top"><div class="weight-presets" id="weight-presets"><button class="wt-btn" data-weight="guard" type="button">GRD</button><button class="wt-btn active" data-weight="draw" type="button">DRW</button><button class="wt-btn" data-weight="hack" type="button">HCK</button><button class="wt-btn" data-weight="board" type="button">BRD</button><button class="wt-btn" data-weight="peel" type="button">PEL</button></div><span id="weight-readout" class="weight-readout">DRAW · 3.58 m/s</span></div>
+<div class="weight-top">
+<div class="weight-presets" id="weight-presets">
+<button class="wt-btn" data-weight="guard" type="button">GRD</button>
+<button class="wt-btn active" data-weight="draw" type="button">DRW</button>
+<button class="wt-btn" data-weight="hack" type="button">HCK</button>
+<button class="wt-btn" data-weight="board" type="button">BRD</button>
+<button class="wt-btn" data-weight="peel" type="button">PEL</button>
+</div>
+<span id="weight-readout" class="weight-readout">DRAW · 3.58 m/s</span>
+</div>
 <input id="weight-slider" type="range" min="2.80" max="6.10" step="0.02" value="3.58" aria-label="Weight" />
 </div>
 <div class="gate-pill" title="Planned Sweep Release Gate ([ / ])"><span class="dock-label">STOP</span><span id="release-val" class="weight-readout">6.80 m</span></div>

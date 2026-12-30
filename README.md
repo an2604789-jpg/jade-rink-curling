@@ -25,4 +25,5 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
 ## Controls
 - **Mouse**: Drag Skip's broom on the ice to aim · Click/drag Weight Gauge (`GUARD`–`PEEL`) · Right-click to toggle CW/CCW curl · Click `DELIVER` to throw · Hold left mouse button to sweep
-- **Keyboard**: `W/S` or `↑/↓` aim · `Q/E` toggle turn · `1–5` weight presets · `Enter` deliver · Hold `Space` sweep (`A/D` directional carve) · `Z` house magnifier · `Tab` frost-reading overlay · `M` audio · `R` restart
+- **Keyboard**: `W/S` or `↑/↓` aim · `Q/E` toggle turn · `1–5` weight presets · `[` / `]` adjust sweep release gate by `0.25 m` · `Enter` deliver / continue · Hold `Space` sweep (`A/D` or `←/→` directional carve) · `C` / `Z` cycle camera (`AUTO` / `FULL` / `HOUSE`) · `Tab` cycle `TRACK` counterfactual (on End 6 Stone 16) / ice contours / standard aim · `H` toggle HUD · `M` audio mute · `R` restart
+- **Slider Focus**: When `#weight-slider` is focused, `Arrow` / `Home` / `End` / `PageUp` / `PageDown` adjust weight and `Tab` moves focus normally; `Enter` / `Space` blur the slider and deliver or sweep; `R` restarts immediately.
