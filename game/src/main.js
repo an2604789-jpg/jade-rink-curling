@@ -55,17 +55,20 @@ async function bootJadeRink() {
   let hudTick = 0;
   document.addEventListener('visibilitychange', () => {
     lastTs = performance.now();
-    state.clearHeldInputs();
+    hud.onClearInput?.();
+    if (document.hidden) audio.updateMotion(0, 0.7, 0, 0);
   });
 
   function frame(now) {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
     lastTs = now;
+    if (hud.menuOpen || document.hidden) { requestAnimationFrame(frame); return; }
     pollInput(dt);
+    const prevPhase = state.phase;
     state.update(dt);
     renderer.render(state);
     hudTick += dt;
-    if (hudTick >= 0.08) {
+    if (prevPhase !== state.phase || hudTick >= 0.08) {
       hudTick = 0;
       hud.sync();
     }

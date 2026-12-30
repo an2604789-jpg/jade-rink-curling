@@ -23,9 +23,12 @@ export function bindControls(canvas, state, hud, audio, renderer) {
     heldKeys.clear();
     state.clearHeldInputs();
   };
+  hud.onClearInput = clearAll;
   window.addEventListener('blur', clearAll);
+  canvas.addEventListener('pointercancel', clearAll);
 
   canvas.addEventListener('pointerdown', (e) => {
+    if (hud.menuOpen) return;
     audio.unlock();
     if (e.button === 2) { state.toggleTurn(); hud.sync(); return; }
     if (e.button !== 0) return;
@@ -66,7 +69,18 @@ export function bindControls(canvas, state, hud, audio, renderer) {
   };
 
   window.addEventListener('keydown', (e) => {
-    if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+    if (hud.menuOpen) {
+      if (e.code === 'Escape') hud.closeMenu();
+      return;
+    }
+    if (e.target?.id === 'weight-slider') {
+      if (e.code.startsWith('Arrow') || ['Home', 'End', 'PageUp', 'PageDown', 'Tab'].includes(e.code)) return;
+      if (e.code === 'Space' || e.code === 'Enter') e.target.blur();
+    } else if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+    if (e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyR')) {
+      e.preventDefault();
+      return;
+    }
     audio.unlock();
     heldKeys.add(e.code);
 
@@ -89,9 +103,15 @@ export function bindControls(canvas, state, hud, audio, renderer) {
     else if (e.code === 'KeyH') { state.showHud = !state.showHud; hud.sync(); }
     else if (e.code === 'BracketLeft') { state.nudgeReleaseX(-0.25); hud.sync(); }
     else if (e.code === 'BracketRight') { state.nudgeReleaseX(0.25); hud.sync(); }
-    else if (e.code === 'Tab') { e.preventDefault(); state.showIceReader = !state.showIceReader; hud.sync(); }
+    else if (e.code === 'Tab') { e.preventDefault(); state.cycleIceView(); hud.sync(); }
     else if (e.code === 'KeyM') { audio.setEnabled(!audio.enabled); hud.sync(); }
-    else if (e.code === 'KeyR') { state.startCampaignChapter(state.chapterIndex, false, true); hud.sync(); }
+    else if (e.code === 'KeyR') {
+      clearAll();
+      if (state.mode === 'scenario') state.startScenario(state.scenarioId);
+      else if (state.mode === 'campaign') state.startCampaignChapter(state.chapterIndex, false, true);
+      else state.startQuickMatch(state.rival?.id, state.totalEnds, state.mode === 'pvp');
+      hud.sync();
+    }
     else if (e.code >= 'Digit1' && e.code <= 'Digit5') {
       const idx = Number(e.code.slice(5)) - 1;
       if (WEIGHT_PRESETS[idx]) { state.setWeightPreset(WEIGHT_PRESETS[idx].id); hud.sync(); }

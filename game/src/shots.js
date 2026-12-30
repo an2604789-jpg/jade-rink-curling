@@ -25,8 +25,8 @@ export function replayEnd6To(stage, state) {
   if (stage === 'impact') {
     while (state.shotTick < c.red14ImpactTick && state.phase === 'sliding') state.update(1 / 120);
     state.hideLiveHint = true;
-    state.cameraOverride = { cx: 9.95, cy: -0.36, zoom: 3.25, screenCy: 440 };
-    state.setSkipCall('STONE 14 · PEEL 5.56', TEAM.CINNABAR, 'DOUBLE TAKE-OUT — both Gold rocks flying out!', 10);
+    state.cameraOverride = { cx: 9.90, cy: -0.40, zoom: 3.54, screenCy: 442 };
+    state.setSkipCall('RED 14', TEAM.CINNABAR, 'Double take-out', 10);
     return;
   }
   advanceUntilSettled(state);
@@ -41,8 +41,9 @@ export function replayEnd6To(stage, state) {
   state.predDirty = true;
   state.ensurePredictions();
   if (stage === 'aim') {
-    state.cameraOverride = { cx: 6.90, cy: 0.02, zoom: 1.24, screenCy: 406 };
-    state.setSkipCall('STONE 16 · READ TRACK', TEAM.CINNABAR, 'No sweep short (111 cm) · Lift at 4.4 m to win!', 10);
+    state.cameraOverride = { cx: 7.50, cy: 0.02, zoom: 1.53, screenCy: 432 };
+    state.cycleIceView();
+    state.ensurePredictions();
     return;
   }
 
@@ -58,7 +59,7 @@ export function replayEnd6To(stage, state) {
     while (state.shotTick < c.red16CoverTick && state.phase === 'sliding') state.update(1 / 120);
     state.hideLiveHint = false;
     state.cameraOverride = { cx: 6.80, cy: 0.04, zoom: 1.24, screenCy: 400 };
-    state.setSkipCall('RIDE THEIR TRACK', TEAM.CINNABAR, 'Stone 16 sweeping Gold’s lane — lift broom at 4.4 m!', 10);
+    state.setSkipCall('RED 16', TEAM.CINNABAR, 'Ride Gold’s track', 10);
     return;
   }
 
@@ -66,7 +67,7 @@ export function replayEnd6To(stage, state) {
   advanceUntilSettled(state, 900);
   state.brazierOpen = false;
   state.skipCall.ttl = 0;
-  state.cameraOverride = { cx: 9.65, cy: -0.04, zoom: 4.55, screenCy: 392 };
+  state.cameraOverride = { cx: 9.65, cy: 0.02, zoom: 4.80, screenCy: 392 };
 }
 
 export function applyShotScenario(shotName, state, hud, renderer) {

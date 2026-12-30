@@ -1,154 +1,73 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>JADE RINK: Last Freeze — Celadon Courtyard Curling</title>
-  <link rel="stylesheet" href="./styles.css" />
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>JADE RINK: Last Freeze — Celadon Courtyard Curling</title>
+<link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div id="app">
-    <main id="stage-wrap">
-      <header id="scoreboard-bar" aria-label="Club Scoreboard">
-        <div class="team-badge" id="badge-cinnabar">
-          <img id="portrait-cinnabar" src="./assets/portrait_player.png" alt="Player Skip" class="portrait" />
-          <div class="team-meta">
-            <div class="team-name-row">
-              <span id="name-cinnabar" class="team-name">JADE COURT</span>
-              <span id="hammer-cinnabar" class="hammer-pill">&#x2692; HAMMER</span>
-            </div>
-            <div id="stones-cinnabar" class="stone-rack"></div>
-          </div>
-          <span id="score-cinnabar" class="team-score score-red">0</span>
-        </div>
-
-        <div class="hanging-board">
-          <div class="board-header-row">
-            <span class="board-title" id="match-context">CH.1 · FIRST FROST</span>
-            <span class="end-pill" id="end-pill">END 1/4</span>
-            <span class="fgz-pill" id="fgz-pill">S1 · FGZ 5</span>
-          </div>
-          <table class="card-grid" id="score-grid">
-            <thead><tr id="grid-head"></tr></thead>
-            <tbody><tr id="row-cinnabar"></tr><tr id="row-gold"></tr></tbody>
-          </table>
-        </div>
-
-        <div class="team-badge" id="badge-gold">
-          <span id="score-gold" class="team-score score-gold">0</span>
-          <div class="team-meta align-right">
-            <div class="team-name-row align-right">
-              <span id="hammer-gold" class="hammer-pill hidden">&#x2692; HAMMER</span>
-              <span id="name-gold" class="team-name">LADY SU</span>
-            </div>
-            <div id="stones-gold" class="stone-rack align-right"></div>
-          </div>
-          <img id="portrait-gold" src="./assets/portrait_su.png" alt="Rival Skip" class="portrait" />
-        </div>
-
-        <div class="top-actions">
-          <button id="btn-menu" class="icon-btn" type="button">MODES</button>
-          <button id="btn-cam" class="icon-btn" type="button">CAM:AUTO</button>
-          <button id="btn-ice-view" class="icon-btn" type="button">ICE</button>
-          <button id="btn-audio" class="icon-btn" type="button">SFX</button>
-        </div>
-      </header>
-
-      <canvas id="rink-canvas" width="1280" height="800" aria-label="Overhead Celadon Curling Sheet"></canvas>
-
-      <div id="skip-call-banner" class="skip-call hidden" role="status" aria-live="polite">
-        <span id="skip-call-speaker" class="call-speaker">SKIP</span>
-        <span id="skip-call-text" class="call-text"></span>
-      </div>
-
-      <div id="rule-toast" class="rule-toast hidden" role="alert"></div>
-
-      <div id="measure-strip" class="measure-strip hidden">
-        <span id="measure-text" class="measure-text"></span>
-        <div class="measure-btns">
-          <button id="btn-retry-16" class="icon-btn hidden" type="button">RETRY S16</button>
-          <button id="btn-brazier-toggle" class="icon-btn" type="button">BRAZIER</button>
-          <button id="btn-measure-next" class="primary-btn" type="button">NEXT</button>
-        </div>
-      </div>
-
-      <aside id="brazier-card" class="brazier-card hidden" aria-label="The Brazier">
-        <div class="brazier-head">
-          <img id="brazier-portrait" src="./assets/portrait_su.png" alt="Rival" class="brazier-portrait" />
-          <div>
-            <div id="brazier-kicker" class="brazier-kicker">THE BRAZIER</div>
-            <h2 id="brazier-title" class="brazier-title">End Summary</h2>
-          </div>
-        </div>
-        <p id="brazier-quote" class="brazier-quote"></p>
-        <div id="brazier-measure" class="brazier-measure"></div>
-        <div id="brazier-choices" class="brazier-choices"></div>
-        <div class="brazier-footer">
-          <button id="btn-brazier-next" class="primary-btn" type="button">CONTINUE</button>
-        </div>
-      </aside>
-
-      <section id="mode-overlay" class="mode-overlay hidden" aria-label="Mode Select">
-        <div class="mode-panel">
-          <div class="mode-hero">
-            <div class="mode-seal">JADE RINK</div>
-            <div>
-              <h1>JADE RINK: Last Freeze</h1>
-              <p class="mode-sub">Ride their swept track · Know when to release the broom · Fracture the glaze</p>
-            </div>
-            <button id="btn-close-menu" class="icon-btn" type="button">CLOSE</button>
-          </div>
-          <div class="mode-tabs">
-            <button class="tab-btn active" data-tab="campaign" type="button">STORY (4 CH)</button>
-            <button class="tab-btn" data-tab="scenarios" type="button">6 SCENARIOS</button>
-            <button class="tab-btn" data-tab="quick" type="button">FREE &amp; 2P</button>
-          </div>
-          <div id="mode-body" class="mode-body"></div>
-        </div>
-      </section>
-
-      <footer id="control-dock" aria-label="Delivery and Sweeping Controls">
-        <div class="turn-toggle">
-          <button id="btn-turn-cw" class="seg-btn active" type="button">CW &#x21BB;</button>
-          <button id="btn-turn-ccw" class="seg-btn" type="button">CCW &#x21BA;</button>
-        </div>
-
-        <div class="weight-section">
-          <div class="weight-top">
-            <div class="weight-presets" id="weight-presets">
-              <button class="wt-btn" data-weight="guard" type="button">GRD</button>
-              <button class="wt-btn active" data-weight="draw" type="button">DRW</button>
-              <button class="wt-btn" data-weight="hack" type="button">HCK</button>
-              <button class="wt-btn" data-weight="board" type="button">BRD</button>
-              <button class="wt-btn" data-weight="peel" type="button">PEL</button>
-            </div>
-            <span id="weight-readout" class="weight-readout">DRAW · 3.58 m/s</span>
-          </div>
-          <input id="weight-slider" type="range" min="2.80" max="6.10" step="0.02" value="3.58" aria-label="Weight" />
-        </div>
-
-        <div class="gate-pill" title="Planned Sweep Release Gate ([ / ])">
-          <span class="dock-label">STOP</span>
-          <span id="release-val" class="weight-readout">6.80 m</span>
-        </div>
-
-        <button id="btn-deliver" class="deliver-btn" type="button">DELIVER</button>
-
-        <div class="sweep-meter-wrap">
-          <div class="sweep-top">
-            <span id="sweep-label" class="dock-label">SPACE: SWEEP</span>
-            <span id="sweep-value" class="sweep-val">F86</span>
-          </div>
-          <div class="sweep-track"><div id="sweep-fill" class="sweep-fill"></div></div>
-        </div>
-
-        <div class="shot-pill">
-          <span class="tele-key">SHOT</span>
-          <span id="tele-shot" class="tele-val">OPEN</span>
-        </div>
-      </footer>
-    </main>
-  </div>
-  <script type="module" src="./src/main.js"></script>
+<div id="app">
+<main id="stage-wrap">
+<header id="scoreboard-bar" aria-label="Club Scoreboard">
+<div class="team-badge" id="badge-cinnabar">
+<img id="portrait-cinnabar" src="./assets/portrait_player.png" alt="Player Skip" class="portrait" />
+<div class="team-meta">
+<div class="team-name-row"><span id="name-cinnabar" class="team-name">JADE COURT</span><span id="hammer-cinnabar" class="hammer-pill">&#x2692; HAMMER</span></div>
+<div id="stones-cinnabar" class="stone-rack"></div>
+</div>
+<span id="score-cinnabar" class="team-score score-red">0</span>
+</div>
+<div class="hanging-board">
+<div class="board-header-row"><span class="board-title" id="match-context">CH.1 · FIRST FROST</span><span class="end-pill" id="end-pill">END 1/4</span><span class="fgz-pill" id="fgz-pill">S1 · FGZ 5</span></div>
+<table class="card-grid" id="score-grid"><thead><tr id="grid-head"></tr></thead><tbody><tr id="row-cinnabar"></tr><tr id="row-gold"></tr></tbody></table>
+</div>
+<div class="team-badge" id="badge-gold">
+<span id="score-gold" class="team-score score-gold">0</span>
+<div class="team-meta align-right">
+<div class="team-name-row align-right"><span id="hammer-gold" class="hammer-pill hidden">&#x2692; HAMMER</span><span id="name-gold" class="team-name">LADY SU</span></div>
+<div id="stones-gold" class="stone-rack align-right"></div>
+</div>
+<img id="portrait-gold" src="./assets/portrait_su.png" alt="Rival Skip" class="portrait" />
+</div>
+<div class="top-actions">
+<button id="btn-menu" class="icon-btn" type="button">MODES</button>
+<button id="btn-cam" class="icon-btn" type="button">CAM:AUTO</button>
+<button id="btn-ice-view" class="icon-btn" type="button">ICE</button>
+<button id="btn-audio" class="icon-btn" type="button">SFX</button>
+</div>
+</header>
+<canvas id="rink-canvas" width="1280" height="800" aria-label="Overhead Celadon Curling Sheet"></canvas>
+<div id="skip-call-banner" class="skip-call hidden" role="status" aria-live="polite"><span id="skip-call-speaker" class="call-speaker">SKIP</span><span id="skip-call-text" class="call-text"></span></div>
+<div id="rule-toast" class="rule-toast hidden" role="alert"></div>
+<div id="measure-strip" class="measure-strip hidden"><span id="measure-text" class="measure-text"></span><div class="measure-btns"><button id="btn-retry-16" class="icon-btn hidden" type="button">RETRY S16</button><button id="btn-brazier-toggle" class="icon-btn" type="button">BRAZIER</button><button id="btn-measure-next" class="primary-btn" type="button">NEXT</button></div></div>
+<aside id="brazier-card" class="brazier-card hidden" aria-label="The Brazier">
+<div class="brazier-head"><img id="brazier-portrait" src="./assets/portrait_su.png" alt="Rival" class="brazier-portrait" /><div><div id="brazier-kicker" class="brazier-kicker">THE BRAZIER</div><h2 id="brazier-title" class="brazier-title">End Summary</h2></div></div>
+<p id="brazier-quote" class="brazier-quote"></p>
+<div id="brazier-measure" class="brazier-measure"></div>
+<div id="brazier-choices" class="brazier-choices"></div>
+<div class="brazier-footer"><button id="btn-brazier-next" class="primary-btn" type="button">CONTINUE</button></div>
+</aside>
+<section id="mode-overlay" class="mode-overlay hidden" aria-label="Mode Select">
+<div class="mode-panel">
+<div class="mode-hero"><div class="mode-seal">JADE RINK</div><div><h1>JADE RINK: Last Freeze</h1><p class="mode-sub">Ride their swept track · Know when to release the broom · Fracture the glaze</p></div><button id="btn-close-menu" class="icon-btn" type="button">CLOSE</button></div>
+<div class="mode-tabs"><button class="tab-btn active" data-tab="campaign" type="button">STORY (4 CH)</button><button class="tab-btn" data-tab="scenarios" type="button">6 SCENARIOS</button><button class="tab-btn" data-tab="quick" type="button">FREE &amp; 2P</button></div>
+<div id="mode-body" class="mode-body"></div>
+</div>
+</section>
+<footer id="control-dock" aria-label="Delivery and Sweeping Controls">
+<div class="turn-toggle"><button id="btn-turn-cw" class="seg-btn active" type="button">CW &#x21BB;</button><button id="btn-turn-ccw" class="seg-btn" type="button">CCW &#x21BA;</button></div>
+<div class="weight-section">
+<div class="weight-top"><div class="weight-presets" id="weight-presets"><button class="wt-btn" data-weight="guard" type="button">GRD</button><button class="wt-btn active" data-weight="draw" type="button">DRW</button><button class="wt-btn" data-weight="hack" type="button">HCK</button><button class="wt-btn" data-weight="board" type="button">BRD</button><button class="wt-btn" data-weight="peel" type="button">PEL</button></div><span id="weight-readout" class="weight-readout">DRAW · 3.58 m/s</span></div>
+<input id="weight-slider" type="range" min="2.80" max="6.10" step="0.02" value="3.58" aria-label="Weight" />
+</div>
+<div class="gate-pill" title="Planned Sweep Release Gate ([ / ])"><span class="dock-label">STOP</span><span id="release-val" class="weight-readout">6.80 m</span></div>
+<button id="btn-deliver" class="deliver-btn" type="button">DELIVER</button>
+<div class="sweep-meter-wrap"><div class="sweep-top"><span id="sweep-label" class="dock-label">SPACE: SWEEP</span><span id="sweep-value" class="sweep-val">F86</span></div><div class="sweep-track"><div id="sweep-fill" class="sweep-fill"></div></div></div>
+<div class="shot-pill"><span class="tele-key">SHOT</span><span id="tele-shot" class="tele-val">OPEN</span></div>
+</footer>
+</main>
+</div>
+<script type="module" src="./src/main.js"></script>
 </body>
 </html>
