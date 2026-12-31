@@ -1,195 +1,195 @@
 // SPDX-License-Identifier: MIT
 // Living Celadon Ice Field: persistent team-tagged swept frost lanes and kintsugi impact cracks.
-import { SHEET_LEN_M, SHEET_WID_M, SHEET_HALF_W, clamp } from './constants.js';
+import {SHEET_LEN_M,SHEET_WID_M,SHEET_HALF_W,clamp}from './constants.js';
 export class LivingIceField{
-	constructor(seed=1,profile=null){
-		this.width=GRID_W;
-		this.height=GRID_H;
-		this.frost=new Float32Array(GRID_W*GRID_H);
-		this.baseFrost=new Float32Array(GRID_W*GRID_H);
-		this.crown=new Float32Array(GRID_W*GRID_H);
-		this.brushTrails=[];
-		this.cracks=[];
-		this._isSim=false;
-		this.profile=profile||{
-			name: 'First Frost',
-			frostLevel:0.72,
-			crownBias:0.0,
-			crackSensitivity:1.0,
-			preCracks:0,
-		};
-		this.reset(seed,this.profile);
-	}
-	applySweep(wx, wy, vx, vy, intensity = 1.0, carveBias = 0, team = 'cinnabar', shotNum = 0) {
-		const speed=Math.hypot(vx,vy);
-		if (speed<0.05||intensity<=0.01)return;
-		const dirX = vx / speed;
-		const dirY = vy / speed;
-		const sx=wx+dirX*0.34-dirY*carveBias*0.14;
-		const sy=wy+dirY*0.34+dirX*carveBias*0.14;
-		const r=3;
-		const {gx:cx,gy:cy}=this.cellIndex(sx,sy);
-		for (let dy=-r;dy<=r;dy++){
-			const gy=cy+dy;
-			if (gy<0||gy>=GRID_H)continue;
-			for (let dx=-r;dx<=r;dx++){
-				const gx=cx+dx;
-				if (gx<0||gx>=GRID_W)continue;
-				const d=Math.hypot(dx,dy);
-				if (d>r)continue;
-				const falloff = (1 - d / (r + 0.3)) * intensity;
-				const idx=gy*GRID_W+gx;
-				this.frost[idx]=Math.max(0.06,this.frost[idx]-falloff*0.16);
-			}
-		}
-		if (this._isSim)return;
-		const last=this.brushTrails[this.brushTrails.length-1];
-		const canJoin=last&&last.active&&last.team===team&&last.shotNum===shotNum
-			&&Math.hypot(sx-last.lastX,sy-last.lastY)<0.75;
-		if (canJoin){
-			if (Math.hypot(sx-last.lastX,sy-last.lastY)>=0.055){
-				last.points.push({x:sx,y:sy,w:0.24+intensity*0.14,heat:intensity});
-				last.lastX=sx;
-				last.lastY=sy;
-			}
-		}else {
-			this.brushTrails.push({
-				active:true,
-				team,
-				shotNum,
-				age:0,
-				lastX:sx,
-				lastY:sy,
-				points:[{x:sx,y:sy,w:0.24+intensity*0.14,heat:intensity}],
-			});
-			if (this.brushTrails.length>36)this.brushTrails.shift();
-		}
-	}
-	sample(wx,wy){
-		const {idx}=this.cellIndex(wx,wy);
-		const frost=this.frost[idx];
-		const crown=this.crown[idx];
-		let crackGrip=0;
-		let crackDeflect=0;
-		for (let i=0;i<this.cracks.length;i++){
-			const c=this.cracks[i];
-			const dy=wy-c.y;
-			const d=Math.hypot(wx-c.x,dy);
-			if (d<c.radius){
-				const w = (1 - d / c.radius) * c.strength;
-				crackGrip=Math.max(crackGrip,w);
-				crackDeflect+=(dy>=0?1:-1)*w*0.18;
-			}
-		}
-		return {
-			frost,
-			crown,
-			crackGrip,
-			crackDeflect,
-			frictionMul:0.67+frost*0.42+crackGrip*0.18,
-			curlMul:0.54+frost*0.56+crackGrip*0.28,
-		};
-	}
-	cloneForSim(){
-		const copy=Object.create(LivingIceField.prototype);
-		copy.width=this.width;
-		copy.height=this.height;
-		copy.frost=new Float32Array(this.frost);
-		copy.baseFrost=this.baseFrost;
-		copy.crown=this.crown;
-		copy.brushTrails=[];
-		copy.cracks=this.cracks.map((c)=>({...c}));
-		copy.profile=this.profile;
-		copy._isSim=true;
-		return copy;
-	}
-	addImpactCrack(wx,wy,impactStrength,seed=7){
-		const sens=this.profile.crackSensitivity??1.0;
-		const power=clamp(impactStrength*sens,0.35,1.5);
-		const branches=[];
-		const rayCount=4+Math.floor(power*2);
-		let s=Math.floor(Math.abs(wx*913+wy*571+seed*37))+1;
-		const rand=()=>{
-			s=(Math.imul(s,1664525)+1013904223)>>>0;
-			return s / 4294967295;
-		};
-		for (let i=0;i<rayCount;i++){
-			let ang = (i / rayCount) * Math.PI * 2 + (rand() - 0.5) * 0.48;
-			const segs=3+Math.floor(rand()*2);
-			const pts=[{x:wx,y:wy}];
-			let px=wx;
-			let py=wy;
-			const stepLen=(0.10+rand()*0.08)*(0.72+power*0.36);
-			for (let k=0;k<segs;k++){
-				ang+=(rand()-0.5)*0.52;
-				px=clamp(px+Math.cos(ang)*stepLen,0.2,SHEET_LEN_M-0.2);
-				py=clamp(py+Math.sin(ang)*stepLen,-SHEET_HALF_W+0.12,SHEET_HALF_W-0.12);
-				pts.push({x:px,y:py});
-			}
-			branches.push(pts);
-		}
-		this.cracks.push({
-			x:wx,
-			y:wy,
-			radius:0.34+power*0.34,
-			strength:power,
-			glow:1.0,
-			branches,
-		});
-		if (this.cracks.length>10)this.cracks.shift();
-	}
-	finishActiveTrail(){
-		for (const t of this.brushTrails)t.active=false;
-	}
-	coolBetweenShots(){
-		for (let i=0;i<this.frost.length;i++){
-			this.frost[i]=this.frost[i]+(this.baseFrost[i]-this.frost[i])*0.16;
-		}
-		for (const t of this.brushTrails){
-			t.active=false;
-			t.age=Math.min(8,t.age+1);
-		}
-		for (const c of this.cracks){
-			c.glow=Math.max(0.32,c.glow*0.72);
-		}
-	}
-	cellIndex(wx,wy){
-		const gx = clamp(Math.floor((wx / SHEET_LEN_M) * GRID_W), 0, GRID_W - 1);
-		const gy = clamp(Math.floor(((wy + SHEET_HALF_W) / SHEET_WID_M) * GRID_H), 0, GRID_H - 1);
-		return {gx,gy,idx:gy*GRID_W+gx};
-	}
-	reset(seed=1,profile=this.profile){
-		this.profile={...this.profile,...profile};
-		this.brushTrails=[];
-		this.cracks=[];
-		this._isSim=false;
-		const base=clamp(this.profile.frostLevel??0.72,0.25,1.0);
-		const crownAmp=this.profile.crownBias??0;
-		for (let gy=0;gy<GRID_H;gy++){
-			const ny = ((gy + 0.5) / GRID_H) * 2 - 1;
-			for (let gx=0;gx<GRID_W;gx++){
-				const nx = (gx + 0.5) / GRID_W;
-				const idx=gy*GRID_W+gx;
-				const wave=Math.sin(nx*14.3+seed*1.7)*Math.cos(ny*5.2-seed*0.9);
-				const micro=Math.sin(nx*37.1+ny*21.7+seed*3.1)*0.05;
-				const edgeFrost=Math.abs(ny)>0.72?(Math.abs(ny)-0.72)*0.45:0;
-				const f=clamp(base+wave*0.07+micro+edgeFrost,0.22,1.0);
-				this.frost[idx]=f;
-				this.baseFrost[idx]=f;
-				this.crown[idx]=crownAmp*ny*(0.4+0.6*nx);
-			}
-		}
-		if (this.profile.preCracks>0){
-			const anchors=[
-				{x:7.4,y:-0.42,energy:0.85},
-				{x:9.1,y:0.58,energy:0.92},
-				{x:8.3,y:-0.10,energy:0.78},
-			];
-			for (let i=0;i<Math.min(this.profile.preCracks,anchors.length);i++){
-				this.addImpactCrack(anchors[i].x,anchors[i].y,anchors[i].energy,seed+i*19);
-			}
-		}
-	}
+constructor(seed=1,profile=null){
+this.width=GRID_W;
+this.height=GRID_H;
+this.frost=new Float32Array(GRID_W*GRID_H);
+this.baseFrost=new Float32Array(GRID_W*GRID_H);
+this.crown=new Float32Array(GRID_W*GRID_H);
+this.brushTrails=[];
+this.cracks=[];
+this._isSim=false;
+this.profile=profile||{
+name:'First Frost',
+frostLevel:.72,
+crownBias:.0,
+crackSensitivity:1.0,
+preCracks:0,
+};
+this.reset(seed,this.profile);
+}
+applySweep(wx,wy,vx,vy,intensity=1.0,carveBias=0,team='cinnabar',shotNum=0){
+const speed=Math.hypot(vx,vy);
+if(speed<.05||intensity<=.01)return;
+const dirX=vx / speed;
+const dirY=vy / speed;
+const sx=wx+dirX*.34-dirY*carveBias*.14;
+const sy=wy+dirY*.34+dirX*carveBias*.14;
+const r=3;
+const {gx:cx,gy:cy}=this.cellIndex(sx,sy);
+for(let dy=-r;dy<=r;dy++){
+const gy=cy+dy;
+if(gy<0||gy>=GRID_H)continue;
+for(let dx=-r;dx<=r;dx++){
+const gx=cx+dx;
+if(gx<0||gx>=GRID_W)continue;
+const d=Math.hypot(dx,dy);
+if(d>r)continue;
+const falloff=(1-d /(r+.3))*intensity;
+const idx=gy*GRID_W+gx;
+this.frost[idx]=Math.max(.06,this.frost[idx]-falloff*.16);
+}
+}
+if(this._isSim)return;
+const last=this.brushTrails[this.brushTrails.length-1];
+const canJoin=last&&last.active&&last.team===team&&last.shotNum===shotNum
+&&Math.hypot(sx-last.lastX,sy-last.lastY)<.75;
+if(canJoin){
+if(Math.hypot(sx-last.lastX,sy-last.lastY)>=.055){
+last.points.push({x:sx,y:sy,w:.24+intensity*.14,heat:intensity});
+last.lastX=sx;
+last.lastY=sy;
+}
+}else {
+this.brushTrails.push({
+active:true,
+team,
+shotNum,
+age:0,
+lastX:sx,
+lastY:sy,
+points:[{x:sx,y:sy,w:.24+intensity*.14,heat:intensity}],
+});
+if(this.brushTrails.length>36)this.brushTrails.shift();
+}
+}
+sample(wx,wy){
+const {idx}=this.cellIndex(wx,wy);
+const frost=this.frost[idx];
+const crown=this.crown[idx];
+let crackGrip=0;
+let crackDeflect=0;
+for(let i=0;i<this.cracks.length;i++){
+const c=this.cracks[i];
+const dy=wy-c.y;
+const d=Math.hypot(wx-c.x,dy);
+if(d<c.radius){
+const w=(1-d / c.radius)*c.strength;
+crackGrip=Math.max(crackGrip,w);
+crackDeflect+=(dy>=0?1:-1)*w*.18;
+}
+}
+return {
+frost,
+crown,
+crackGrip,
+crackDeflect,
+frictionMul:.67+frost*.42+crackGrip*.18,
+curlMul:.54+frost*.56+crackGrip*.28,
+};
+}
+cloneForSim(){
+const copy=Object.create(LivingIceField.prototype);
+copy.width=this.width;
+copy.height=this.height;
+copy.frost=new Float32Array(this.frost);
+copy.baseFrost=this.baseFrost;
+copy.crown=this.crown;
+copy.brushTrails=[];
+copy.cracks=this.cracks.map((c)=>({...c}));
+copy.profile=this.profile;
+copy._isSim=true;
+return copy;
+}
+addImpactCrack(wx,wy,impactStrength,seed=7){
+const sens=this.profile.crackSensitivity??1.0;
+const power=clamp(impactStrength*sens,.35,1.5);
+const branches=[];
+const rayCount=4+Math.floor(power*2);
+let s=Math.floor(Math.abs(wx*913+wy*571+seed*37))+1;
+const rand=()=>{
+s=(Math.imul(s,1664525)+1013904223)>>>0;
+return s / 4294967295;
+};
+for(let i=0;i<rayCount;i++){
+let ang=(i / rayCount)*Math.PI*2+(rand()-.5)*.48;
+const segs=3+Math.floor(rand()*2);
+const pts=[{x:wx,y:wy}];
+let px=wx;
+let py=wy;
+const stepLen=(.10+rand()*.08)*(.72+power*.36);
+for(let k=0;k<segs;k++){
+ang+=(rand()-.5)*.52;
+px=clamp(px+Math.cos(ang)*stepLen,.2,SHEET_LEN_M-.2);
+py=clamp(py+Math.sin(ang)*stepLen,-SHEET_HALF_W+.12,SHEET_HALF_W-.12);
+pts.push({x:px,y:py});
+}
+branches.push(pts);
+}
+this.cracks.push({
+x:wx,
+y:wy,
+radius:.34+power*.34,
+strength:power,
+glow:1.0,
+branches,
+});
+if(this.cracks.length>10)this.cracks.shift();
+}
+finishActiveTrail(){
+for(const t of this.brushTrails)t.active=false;
+}
+coolBetweenShots(){
+for(let i=0;i<this.frost.length;i++){
+this.frost[i]=this.frost[i]+(this.baseFrost[i]-this.frost[i])*.16;
+}
+for(const t of this.brushTrails){
+t.active=false;
+t.age=Math.min(8,t.age+1);
+}
+for(const c of this.cracks){
+c.glow=Math.max(.32,c.glow*.72);
+}
+}
+cellIndex(wx,wy){
+const gx=clamp(Math.floor((wx / SHEET_LEN_M)*GRID_W),0,GRID_W-1);
+const gy=clamp(Math.floor(((wy+SHEET_HALF_W)/ SHEET_WID_M)*GRID_H),0,GRID_H-1);
+return {gx,gy,idx:gy*GRID_W+gx};
+}
+reset(seed=1,profile=this.profile){
+this.profile={...this.profile,...profile};
+this.brushTrails=[];
+this.cracks=[];
+this._isSim=false;
+const base=clamp(this.profile.frostLevel??.72,.25,1.0);
+const crownAmp=this.profile.crownBias??0;
+for(let gy=0;gy<GRID_H;gy++){
+const ny=((gy+.5)/ GRID_H)*2-1;
+for(let gx=0;gx<GRID_W;gx++){
+const nx=(gx+.5)/ GRID_W;
+const idx=gy*GRID_W+gx;
+const wave=Math.sin(nx*14.3+seed*1.7)*Math.cos(ny*5.2-seed*.9);
+const micro=Math.sin(nx*37.1+ny*21.7+seed*3.1)*.05;
+const edgeFrost=Math.abs(ny)>.72?(Math.abs(ny)-.72)*.45:0;
+const f=clamp(base+wave*.07+micro+edgeFrost,.22,1.0);
+this.frost[idx]=f;
+this.baseFrost[idx]=f;
+this.crown[idx]=crownAmp*ny*(.4+.6*nx);
+}
+}
+if(this.profile.preCracks>0){
+const anchors=[
+{x:7.4,y:-.42,energy:.85},
+{x:9.1,y:.58,energy:.92},
+{x:8.3,y:-.10,energy:.78},
+];
+for(let i=0;i<Math.min(this.profile.preCracks,anchors.length);i++){
+this.addImpactCrack(anchors[i].x,anchors[i].y,anchors[i].energy,seed+i*19);
+}
+}
+}
 }
 const GRID_W=120;
 const GRID_H=48;
